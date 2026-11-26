@@ -40,15 +40,39 @@ export type SaleDetail = Sale & {
   recueAtServeur: string;
 };
 export type ReportGroup = { cle: string; tickets: number; recettesGnf: number };
-export type BusVariance = { busCode: string; recettesGnf: number; versementAttenduGnf: number; ecartGnf: number };
+export type BusVariance = {
+  busCode: string;
+  recettesGnf: number;
+  versementAttenduGnf: number;
+  ecartGnf: number;
+  ecartPct: number | null;
+};
+export type ActiveService = {
+  busCode: string;
+  ligneNom: string;
+  receveur: string;
+  debutAt: string;
+  derniereVenteAt: string | null;
+  minutesDepuisDerniereVente: number;
+  silencieux: boolean;
+};
 export type Report = {
-  total: { tickets: number; recettesGnf: number; ventesAnnulees: number; versementAttenduGnf: number; ecartGnf: number };
+  total: {
+    tickets: number;
+    recettesGnf: number;
+    ventesAnnulees: number;
+    versementAttenduGnf: number;
+    ecartGnf: number;
+    recettesVariationPct: number | null;
+    ticketsVariationPct: number | null;
+  };
   parJour: ReportGroup[];
   parBus: ReportGroup[];
   parLigne: ReportGroup[];
   parReceveur: ReportGroup[];
   annulationsParReceveur: { receveur: string; annulations: number }[];
   ecartsParBus: BusVariance[];
+  servicesActifs: ActiveService[];
 };
 export type AuditEvent = {
   id: string;

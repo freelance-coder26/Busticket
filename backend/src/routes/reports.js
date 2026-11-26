@@ -5,6 +5,7 @@ import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import { HttpError } from "../utils/http-error.js";
 import { parseDateRange } from "../utils/date-range.js";
+import { SERVICE_SILENT_THRESHOLD_MINUTES } from "../config/business.js";
 
 const router = Router();
 
@@ -41,7 +42,16 @@ router.get("/rapports", authenticate, authorize("rapports"), async (request, res
     annulation: null,
   };
 
-  const [totals, busGroups, lineGroups, receiverGroups, dailyRows, cancellations] = await prisma.$transaction([
+  // La période précédente a la même durée, immédiatement avant la période choisie, pour calculer une tendance comparable.
+  const previousEnd = start;
+  const previousStart = new Date(start.getTime() - (end.getTime() - start.getTime()));
+  const previousSalesWhere = {
+    transporteurId: tenant,
+    vendueAtClient: { gte: previousStart, lt: previousEnd },
+    annulation: null,
+  };
+
+  const [totals, busGroups, lineGroups, receiverGroups, dailyRows, cancellations, previousTotals] = await prisma.$transaction([
     prisma.vente.aggregate({ where: activeSalesWhere, _sum: { montantGnf: true }, _count: true }),
     prisma.vente.groupBy({ by: ["busCode"], where: activeSalesWhere, _sum: { montantGnf: true }, _count: true }),
     prisma.vente.groupBy({ by: ["ligneNom"], where: activeSalesWhere, _sum: { montantGnf: true }, _count: true }),
@@ -51,6 +61,7 @@ router.get("/rapports", authenticate, authorize("rapports"), async (request, res
       where: { transporteurId: tenant, annuleeAt: { gte: start, lt: end } },
       include: { vente: { select: { receveurNom: true } } },
     }),
+    prisma.vente.aggregate({ where: previousSalesWhere, _sum: { montantGnf: true }, _count: true }),
   ]);
 
   const groupedByDay = sumBy(dailyRows, (sale) => sale.vendueAtClient.toISOString().slice(0, 10));
@@ -86,15 +97,61 @@ router.get("/rapports", authenticate, authorize("rapports"), async (request, res
   }
   const ecartsParBus = [...expectedByBus].map(([busCode, expected]) => {
     const versementAttenduGnf = expected.montantJournalierGnf * expected.joursActifs.size;
+    const recettesGnfBus = revenueByBus.get(busCode) ?? 0;
+    const ecartGnf = recettesGnfBus - versementAttenduGnf;
     return {
       busCode,
       versementAttenduGnf,
-      recettesGnf: revenueByBus.get(busCode) ?? 0,
-      ecartGnf: (revenueByBus.get(busCode) ?? 0) - versementAttenduGnf,
+      recettesGnf: recettesGnfBus,
+      ecartGnf,
+      ecartPct: versementAttenduGnf > 0 ? Math.round((ecartGnf / versementAttenduGnf) * 100) : null,
     };
   });
   const recettesGnf = totals._sum.montantGnf ?? 0;
   const versementAttenduGnf = ecartsParBus.reduce((total, bus) => total + bus.versementAttenduGnf, 0);
+
+  // La variation est nulle (plutôt que fausse à 0% ou 100%) quand la période précédente n'a aucune activité de référence.
+  const previousRecettesGnf = previousTotals._sum.montantGnf ?? 0;
+  const previousTickets = previousTotals._count;
+  const recettesVariationPct = previousRecettesGnf > 0
+    ? Math.round(((recettesGnf - previousRecettesGnf) / previousRecettesGnf) * 100)
+    : null;
+  const ticketsVariationPct = previousTickets > 0
+    ? Math.round(((totals._count - previousTickets) / previousTickets) * 100)
+    : null;
+
+  // Les services actifs sont indépendants de la période choisie : c'est toujours l'état présent de la flotte.
+  const openServices = await prisma.service.findMany({
+    where: { transporteurId: tenant, statut: "OUVERT" },
+    select: {
+      id: true,
+      debutAt: true,
+      busCodeSnapshot: true,
+      ligneNomSnapshot: true,
+      receveur: { select: { nom: true } },
+    },
+  });
+  const lastSaleByService = await prisma.vente.groupBy({
+    by: ["serviceId"],
+    where: { serviceId: { in: openServices.map((service) => service.id) } },
+    _max: { recueAtServeur: true },
+  });
+  const lastSaleAtByService = new Map(lastSaleByService.map((row) => [row.serviceId, row._max.recueAtServeur]));
+  const now = Date.now();
+  const servicesActifs = openServices.map((service) => {
+    const derniereVenteAt = lastSaleAtByService.get(service.id) ?? null;
+    const referenceAt = derniereVenteAt ?? service.debutAt;
+    const minutesDepuisDerniereVente = Math.floor((now - referenceAt.getTime()) / 60_000);
+    return {
+      busCode: service.busCodeSnapshot,
+      ligneNom: service.ligneNomSnapshot,
+      receveur: service.receveur.nom,
+      debutAt: service.debutAt.toISOString(),
+      derniereVenteAt: derniereVenteAt ? derniereVenteAt.toISOString() : null,
+      minutesDepuisDerniereVente,
+      silencieux: minutesDepuisDerniereVente >= SERVICE_SILENT_THRESHOLD_MINUTES,
+    };
+  }).sort((left, right) => right.minutesDepuisDerniereVente - left.minutesDepuisDerniereVente);
 
   response.json({
     periode: { du: from, au: to },
@@ -104,6 +161,8 @@ router.get("/rapports", authenticate, authorize("rapports"), async (request, res
       ventesAnnulees: cancellations.length,
       versementAttenduGnf,
       ecartGnf: recettesGnf - versementAttenduGnf,
+      recettesVariationPct,
+      ticketsVariationPct,
     },
     parJour: groupedByDay,
     parBus: groupedByBus,
@@ -111,6 +170,7 @@ router.get("/rapports", authenticate, authorize("rapports"), async (request, res
     parReceveur: groupedByReceiver,
     ecartsParBus,
     annulationsParReceveur: [...cancellationsByReceiver.values()],
+    servicesActifs,
   });
 });
 

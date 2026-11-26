@@ -12,6 +12,7 @@ export const OFFLINE_SESSION_MAX_DAYS = configuredInteger("OFFLINE_SESSION_MAX_D
 export const CLOCK_SKEW_WARNING_MS = configuredInteger("CLOCK_SKEW_WARNING_MS", 5 * 60 * 1000, 0);
 export const ACCESS_TOKEN_TTL = process.env.ACCESS_TOKEN_TTL ?? "15m";
 export const REFRESH_TOKEN_TTL_DAYS = configuredInteger("REFRESH_TOKEN_TTL_DAYS", 30);
+export const SERVICE_SILENT_THRESHOLD_MINUTES = configuredInteger("SERVICE_SILENT_THRESHOLD_MINUTES", 90);
 
 // Cette matrice est la source unique des autorisations serveur, modifiable selon la validation métier.
 export const PERMISSIONS = Object.freeze({

@@ -7,7 +7,7 @@ import { formatDate, formatGnf, pagesForRole, translateApiError, validateStops }
 import { getSaleDetail, loadAdminPage, logout as logoutApi, runAdminAction } from "../features/admin/admin.api";
 import AdminFeaturePages from "../features/admin/AdminFeaturePages";
 import Dashboard from "../features/admin/dashboard/Dashboard";
-import { Button, ConfirmDialog, PromptDialog, type ConfirmRequest, type PromptRequest } from "../features/admin/admin-ui";
+import { Button, ConfirmDialog, LogoutIcon, PromptDialog, type ConfirmRequest, type PromptRequest } from "../features/admin/admin-ui";
 import type { Account, Bus, Carrier, Data, Device, Line, Report, Sale, SaleDetail, Service, Session, Stop, Tariff } from "../features/admin/types";
 
 const today = new Date().toISOString().slice(0, 10);
@@ -68,6 +68,9 @@ export default function AdminApp() {
     stops: stops.map(({ nom, position }) => ({ nom, position })),
   });
   const networkValidated = validatedNetworkSnapshot === networkSnapshot;
+  const hasUnsavedChanges = editingBus !== null || editingLine !== null || editingDevice !== null
+    || Object.values(form).some((value) => value.trim() !== "")
+    || JSON.stringify(stops) !== JSON.stringify(emptyStops);
 
   const loadPage = useCallback(async (page: string, from = salesFrom, to = salesTo, pageNumber = salesPage) => {
     if (!page) return;
@@ -161,14 +164,24 @@ export default function AdminApp() {
   }
 
   function choosePage(page: string) {
-    setSelectedPage(page);
-    setError("");
-    setNotice("");
-    setForm({});
-    setEditingBus(null);
-    setEditingLine(null);
-    setEditingDevice(null);
-    setSaleDetail(null);
+    if (page === selectedPage) return;
+    const proceed = () => {
+      setSelectedPage(page);
+      setError("");
+      setNotice("");
+      setForm({});
+      setEditingBus(null);
+      setEditingLine(null);
+      setEditingDevice(null);
+      setStops(emptyStops);
+      setValidatedNetworkSnapshot(null);
+      setSaleDetail(null);
+    };
+    if (hasUnsavedChanges) {
+      requestConfirm("Changer de page ? Les modifications non enregistrées sur cette page seront perdues.", proceed);
+    } else {
+      proceed();
+    }
   }
 
   async function showSaleDetail(id: string) {
@@ -348,7 +361,7 @@ export default function AdminApp() {
         </nav>
         <div className="sidebar-bottom">
           <div className="online-indicator"><i /> Espace sécurisé</div>
-          <button className="logout-link" onClick={logout}>↗ <span>Se déconnecter</span></button>
+          <button className="logout-link" onClick={logout}><LogoutIcon /> <span>Se déconnecter</span></button>
           <div className="profile-chip">
             <div className="avatar">{user?.nom?.slice(0, 1).toUpperCase()}</div>
             <div><strong>{user?.nom}</strong><small>{user?.role?.replace("_", " ")}</small></div>
@@ -362,6 +375,9 @@ export default function AdminApp() {
           <div className="topbar-right">
             <span className="topbar-date">{formatDate(new Date(), { dateStyle: "full" })}</span>
             <span className="avatar avatar-small">{user?.nom?.slice(0, 1).toUpperCase()}</span>
+            <button className="topbar-logout" onClick={logout} aria-label="Se déconnecter">
+              <LogoutIcon /><span className="topbar-logout-label">Déconnexion</span>
+            </button>
           </div>
         </header>
         <div className="page-content">
@@ -383,7 +399,7 @@ export default function AdminApp() {
               to={salesTo}
               setFrom={setSalesFrom}
               setTo={setSalesTo}
-              refresh={() => void loadPage("dashboard", salesFrom, salesTo)}
+              refresh={(overrideFrom, overrideTo) => void loadPage("dashboard", overrideFrom ?? salesFrom, overrideTo ?? salesTo)}
               setError={setError}
               loading={loading}
             />
@@ -451,7 +467,7 @@ export default function AdminApp() {
             setSalesReceiverId={setSalesReceiverId}
             salesStatus={salesStatus}
             setSalesStatus={setSalesStatus}
-            loadSales={(pageNumber) => { void loadPage("ventes", salesFrom, salesTo, pageNumber); }}
+            loadSales={(pageNumber, overrideFrom, overrideTo) => { void loadPage("ventes", overrideFrom ?? salesFrom, overrideTo ?? salesTo, pageNumber); }}
             saleDetail={saleDetail}
             setSaleDetail={setSaleDetail}
             showSaleDetail={(id) => { void showSaleDetail(id); }}

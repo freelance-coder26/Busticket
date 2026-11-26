@@ -204,6 +204,18 @@ test("synchronisation, isolation tenant, annulation et rapports", { skip: !integ
     assert.equal(reportData.parLigne[0].cle, line.nom);
     assert.equal(reportData.parBus[0].cle, bus.code);
     assert.equal(reportData.parReceveur[0].cle, receiver.nom);
+    assert.equal(reportData.total.recettesVariationPct, null);
+    assert.equal(reportData.total.ticketsVariationPct, null);
+    assert.equal(
+      reportData.ecartsParBus[0].ecartPct,
+      Math.round((reportData.ecartsParBus[0].ecartGnf / reportData.ecartsParBus[0].versementAttenduGnf) * 100),
+    );
+    assert.equal(reportData.servicesActifs.length, 1);
+    assert.equal(reportData.servicesActifs[0].busCode, bus.code);
+    assert.equal(reportData.servicesActifs[0].ligneNom, line.nom);
+    assert.equal(reportData.servicesActifs[0].receveur, receiver.nom);
+    assert.equal(reportData.servicesActifs[0].silencieux, false);
+    assert.notEqual(reportData.servicesActifs[0].derniereVenteAt, null);
 
     const exportQuery = `?du=${day}&au=${day}&format=csv`;
     const csvExport = await request(`/ventes/export${exportQuery}`, ownerToken);

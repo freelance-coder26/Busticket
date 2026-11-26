@@ -1,10 +1,27 @@
 "use client";
 
-import { useState } from "react";
-import { formatGnf } from "../../../../shared/admin-utils.js";
+import { useState, type ReactNode } from "react";
+import { formatDate, formatGnf } from "../../../../shared/admin-utils.js";
 import { downloadSalesExport } from "../admin.api";
-import { Button, Empty, Field, Panel, PanelTitle, PageHeading, Table } from "../admin-ui";
-import type { Bus, Report, ReportGroup, Service } from "../types";
+import { BusIcon, Button, ClockIcon, DatePresets, Empty, Field, Panel, PanelTitle, PageHeading, Table, TicketIcon, WalletIcon } from "../admin-ui";
+import type { ActiveService, Bus, Report, ReportGroup, Service } from "../types";
+
+function formatElapsedMinutes(minutes: number) {
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+function TrendBadge({ pct }: { pct: number | null }) {
+  if (pct === null) return null;
+  const positive = pct >= 0;
+  return (
+    <span className={`stat-trend ${positive ? "positive" : "negative"}`}>
+      {positive ? "▲" : "▼"} {Math.abs(pct)} % vs période précédente
+    </span>
+  );
+}
 
 type DashboardProps = {
   report?: Report;
@@ -15,7 +32,7 @@ type DashboardProps = {
   to: string;
   setFrom: (value: string) => void;
   setTo: (value: string) => void;
-  refresh: () => void;
+  refresh: (from?: string, to?: string) => void;
   setError: (message: string) => void;
   loading: boolean;
 };
@@ -38,18 +55,19 @@ function BreakdownPanel({ title, rows, label }: { title: string; rows: ReportGro
   );
 }
 
-function StatCard({ label, value, note, icon, tone }: {
+function StatCard({ label, value, note, icon, tone, trend }: {
   label: string;
   value: string;
   note: string;
-  icon: string;
+  icon: ReactNode;
   tone: "blue" | "gold" | "violet" | "green";
+  trend?: ReactNode;
 }) {
   return (
     <article className={`stat-card tone-${tone}`}>
-      <div className="stat-top"><span>{label}</span><span className="stat-icon" aria-hidden="true">{icon}</span></div>
+      <div className="stat-top"><span>{label}</span><span className="stat-icon">{icon}</span></div>
       <strong className="stat-value">{value}</strong>
-      <span className="stat-note">{note}</span>
+      <span className="stat-note">{note}{trend}</span>
     </article>
   );
 }
@@ -71,10 +89,12 @@ export default function Dashboard({
   const total = report?.total;
   const busCount = buses?.length ?? 0;
   const currentServices = services?.filter((service) => service.statut === "OUVERT").length ?? 0;
+  const silentServices = report?.servicesActifs?.filter((service) => service.silencieux) ?? [];
   const busBreakdown = new Map((report?.parBus ?? []).map((row) => [row.cle, {
     ...row,
     versementAttenduGnf: 0,
     ecartGnf: 0,
+    ecartPct: null as number | null,
   }]));
   for (const variance of report?.ecartsParBus ?? []) {
     const current = busBreakdown.get(variance.busCode) ?? {
@@ -83,13 +103,24 @@ export default function Dashboard({
       recettesGnf: 0,
       versementAttenduGnf: 0,
       ecartGnf: 0,
+      ecartPct: null as number | null,
     };
     busBreakdown.set(variance.busCode, {
       ...current,
       versementAttenduGnf: variance.versementAttenduGnf,
       ecartGnf: variance.ecartGnf,
+      ecartPct: variance.ecartPct,
     });
   }
+  const sortedBusBreakdown = [...busBreakdown.values()].sort((a, b) => a.ecartGnf - b.ecartGnf);
+  const totalLigneRecettesGnf = report?.parLigne?.reduce((sum, row) => sum + row.recettesGnf, 0) ?? 0;
+  const ligneBreakdown = [...(report?.parLigne ?? [])]
+    .map((row) => ({
+      ...row,
+      panierMoyenGnf: row.tickets > 0 ? Math.round(row.recettesGnf / row.tickets) : 0,
+      partPct: totalLigneRecettesGnf > 0 ? Math.round((row.recettesGnf / totalLigneRecettesGnf) * 100) : 0,
+    }))
+    .sort((a, b) => b.recettesGnf - a.recettesGnf);
 
   async function exportSales(format: "csv" | "excel") {
     setExportingFormat(format);
@@ -109,7 +140,8 @@ export default function Dashboard({
         <span className="filter-label">PÉRIODE</span>
         <Field label="Du" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
         <Field label="Au" type="date" value={to} onChange={(event) => setTo(event.target.value)} />
-        <Button variant="quiet" onClick={refresh} disabled={loading}>Actualiser ↻</Button>
+        <DatePresets onSelect={(newFrom, newTo) => { setFrom(newFrom); setTo(newTo); refresh(newFrom, newTo); }} />
+        <Button variant="quiet" onClick={() => refresh()} disabled={loading}>Actualiser ↻</Button>
         <Button variant="quiet" onClick={() => void exportSales("csv")} disabled={loading || exportingFormat !== null}>
           {exportingFormat === "csv" ? "Export CSV…" : "Exporter CSV"}
         </Button>
@@ -120,10 +152,32 @@ export default function Dashboard({
       {!report ? <Panel><Empty>{loading ? "Chargement des indicateurs…" : "Les indicateurs ne sont pas disponibles."}</Empty></Panel> : (
         <>
           <div className="stats-grid">
-            <StatCard label="Bus enregistrés" value={role === "TRANSPORTEUR" ? busCount.toString() : "—"} note={role === "TRANSPORTEUR" ? "Flotte totale" : "Non disponible pour ce rôle"} icon="▰" tone="blue" />
-            <StatCard label="Services en cours" value={role === "TRANSPORTEUR" ? currentServices.toString() : "—"} note={role === "TRANSPORTEUR" ? "Services ouverts" : "Non disponible pour ce rôle"} icon="◷" tone="gold" />
-            <StatCard label="Tickets vendus" value={(total?.tickets ?? 0).toLocaleString("fr-FR")} note={`${total?.ventesAnnulees ?? 0} annulation(s)`} icon="▤" tone="violet" />
-            <StatCard label="Recettes de la période" value={formatGnf(total?.recettesGnf ?? 0)} note="Ventes non annulées" icon="₣" tone="green" />
+            <StatCard label="Bus enregistrés" value={role === "TRANSPORTEUR" ? busCount.toString() : "—"} note={role === "TRANSPORTEUR" ? "Flotte totale" : "Non disponible pour ce rôle"} icon={<BusIcon />} tone="blue" />
+            <StatCard
+              label="Services en cours"
+              value={role === "TRANSPORTEUR" ? currentServices.toString() : "—"}
+              note={role === "TRANSPORTEUR"
+                ? (silentServices.length > 0 ? `Services ouverts · ${silentServices.length} silencieux` : "Services ouverts")
+                : "Non disponible pour ce rôle"}
+              icon={<ClockIcon />}
+              tone="gold"
+            />
+            <StatCard
+              label="Tickets vendus"
+              value={(total?.tickets ?? 0).toLocaleString("fr-FR")}
+              note={`${total?.ventesAnnulees ?? 0} annulation(s)`}
+              icon={<TicketIcon />}
+              tone="violet"
+              trend={<TrendBadge pct={total?.ticketsVariationPct ?? null} />}
+            />
+            <StatCard
+              label="Recettes de la période"
+              value={formatGnf(total?.recettesGnf ?? 0)}
+              note="Ventes non annulées"
+              icon={<WalletIcon />}
+              tone="green"
+              trend={<TrendBadge pct={total?.recettesVariationPct ?? null} />}
+            />
           </div>
           <div className="dashboard-grid">
             <Panel className="revenue-panel">
@@ -145,11 +199,46 @@ export default function Dashboard({
               <p className="summary-footnote">Les ventes annulées sont exclues des recettes. Les rapports restent filtrés sur votre transporteur.</p>
             </Panel>
           </div>
-          <Panel><PanelTitle title="Détail des recettes par bus" count={busBreakdown.size} />
-            {!busBreakdown.size ? <Empty>Aucune recette sur la période choisie.</Empty> : <Table><thead><tr><th>BUS</th><th>TICKETS</th><th>RECETTES NETTES</th><th>VERSEMENT ATTENDU</th><th>ÉCART</th></tr></thead><tbody>{[...busBreakdown.values()].sort((a, b) => a.cle.localeCompare(b.cle)).map((bus) => <tr key={bus.cle}><td><strong>{bus.cle}</strong></td><td>{bus.tickets}</td><td>{formatGnf(bus.recettesGnf)}</td><td>{bus.versementAttenduGnf ? formatGnf(bus.versementAttenduGnf) : "—"}</td><td><strong className={bus.ecartGnf < 0 ? "negative" : "positive"}>{bus.versementAttenduGnf ? formatGnf(bus.ecartGnf) : "—"}</strong></td></tr>)}</tbody></Table>}
+          <Panel><PanelTitle title="Détail des recettes par bus" count={sortedBusBreakdown.length} />
+            {!sortedBusBreakdown.length ? <Empty>Aucune recette sur la période choisie.</Empty> : <Table><thead><tr><th>BUS</th><th>TICKETS</th><th>RECETTES NETTES</th><th>VERSEMENT ATTENDU</th><th>ÉCART</th><th>ÉCART %</th></tr></thead><tbody>{sortedBusBreakdown.map((bus) => <tr key={bus.cle}><td><strong>{bus.cle}</strong></td><td>{bus.tickets}</td><td>{formatGnf(bus.recettesGnf)}</td><td>{bus.versementAttenduGnf ? formatGnf(bus.versementAttenduGnf) : "—"}</td><td><strong className={bus.ecartGnf < 0 ? "negative" : "positive"}>{bus.versementAttenduGnf ? formatGnf(bus.ecartGnf) : "—"}</strong></td><td><strong className={bus.ecartPct !== null && bus.ecartPct < 0 ? "negative" : "positive"}>{bus.ecartPct !== null ? `${bus.ecartPct} %` : "—"}</strong></td></tr>)}</tbody></Table>}
+          </Panel>
+          <Panel>
+            <PanelTitle title="Services actifs" count={report.servicesActifs?.length ?? 0} />
+            {!report.servicesActifs?.length ? <Empty>Aucun service ouvert actuellement.</Empty> : (
+              <Table><thead><tr><th>BUS</th><th>LIGNE</th><th>RECEVEUR</th><th>DEPUIS</th><th>DERNIÈRE VENTE</th><th>STATUT</th></tr></thead>
+                <tbody>{report.servicesActifs.map((service: ActiveService) => (
+                  <tr key={`${service.busCode}-${service.receveur}-${service.debutAt}`}>
+                    <td><strong>{service.busCode}</strong></td>
+                    <td>{service.ligneNom}</td>
+                    <td>{service.receveur}</td>
+                    <td>{formatDate(service.debutAt)}</td>
+                    <td>{service.derniereVenteAt ? formatDate(service.derniereVenteAt) : "Aucune vente reçue"}</td>
+                    <td>{service.silencieux
+                      ? <span className="status status-warning">Silencieux · {formatElapsedMinutes(service.minutesDepuisDerniereVente)}</span>
+                      : <span className="status status-active">Actif</span>}
+                    </td>
+                  </tr>
+                ))}</tbody>
+              </Table>
+            )}
           </Panel>
           <div className="dashboard-breakdowns">
-            <BreakdownPanel title="Recettes par ligne" rows={report.parLigne ?? []} label="LIGNE" />
+            <Panel>
+              <PanelTitle title="Recettes par ligne" count={ligneBreakdown.length} />
+              {!ligneBreakdown.length ? <Empty>Aucune recette sur la période choisie.</Empty> : (
+                <Table><thead><tr><th>LIGNE</th><th>TICKETS</th><th>RECETTES NETTES</th><th>PANIER MOYEN</th><th>PART DU TOTAL</th></tr></thead>
+                  <tbody>{ligneBreakdown.map((row) => (
+                    <tr key={row.cle}>
+                      <td><strong>{row.cle}</strong></td>
+                      <td>{row.tickets.toLocaleString("fr-FR")}</td>
+                      <td>{formatGnf(row.recettesGnf)}</td>
+                      <td>{formatGnf(row.panierMoyenGnf)}</td>
+                      <td>{row.partPct} %</td>
+                    </tr>
+                  ))}</tbody>
+                </Table>
+              )}
+            </Panel>
             <BreakdownPanel title="Recettes par receveur" rows={report.parReceveur ?? []} label="RECEVEUR" />
             <Panel>
               <PanelTitle title="Annulations par receveur" count={report.annulationsParReceveur?.length ?? 0} />

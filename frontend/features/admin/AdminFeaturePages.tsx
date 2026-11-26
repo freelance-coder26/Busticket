@@ -1,8 +1,8 @@
 "use client";
 
-import type { Dispatch, FormEvent, SetStateAction } from "react";
+import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { formatDate, formatGnf, simulateFare, translateApiError, validateCancellationReason } from "../../../shared/admin-utils.js";
-import { Button, Empty, Field, PageHeading, Panel, PanelTitle, SelectField, Status, Table } from "./admin-ui";
+import { Button, DatePresets, Empty, Field, PageHeading, Panel, PanelTitle, SelectField, Status, SwapIcon, Table, useDialogFocusTrap } from "./admin-ui";
 import type { Account, AuditEvent, Bus, Carrier, Data, Device, Line, Sale, SaleDetail, Service, Stop, Tariff } from "./types";
 
 type Props = {
@@ -67,7 +67,7 @@ type Props = {
   setSalesReceiverId: (value: string) => void;
   salesStatus: string;
   setSalesStatus: (value: string) => void;
-  loadSales: (pageNumber: number) => void;
+  loadSales: (pageNumber: number, from?: string, to?: string) => void;
   saleDetail: SaleDetail | null;
   setSaleDetail: (sale: SaleDetail | null) => void;
   showSaleDetail: (id: string) => void;
@@ -94,6 +94,30 @@ function getSimulationResult(stops: Stop[], boardingStopId: string, destinationS
   }
 }
 
+function filterBySearch<T>(rows: T[], search: string, toText: (row: T) => string): T[] {
+  const query = search.trim().toLocaleLowerCase("fr-FR");
+  if (!query) return rows;
+  return rows.filter((row) => toText(row).toLocaleLowerCase("fr-FR").includes(query));
+}
+
+function SaleDetailDialog({ sale, onClose }: { sale: SaleDetail; onClose: () => void }) {
+  const dialogRef = useDialogFocusTrap<HTMLElement>(onClose);
+  return (
+    <div className="detail-overlay" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section ref={dialogRef} tabIndex={-1} className="detail-dialog" role="dialog" aria-modal="true" aria-labelledby="sale-detail-title">
+        <div className="panel-title"><h2 id="sale-detail-title">Détail du ticket</h2><button className="alert-close" onClick={onClose} aria-label="Fermer">×</button></div>
+        <div className="detail-grid">
+          <div><span>Numéro</span><strong>{sale.numeroTicket}</strong></div><div><span>Montant</span><strong>{formatGnf(sale.montantGnf)}</strong></div>
+          <div><span>Trajet</span><strong>{sale.monteeNom} → {sale.destinationNom}</strong></div><div><span>Tarif par tronçon</span><strong>{formatGnf(sale.prixUnitaireGnf)} × {sale.troncons}</strong></div>
+          <div><span>Bus / ligne</span><strong>{sale.busCode} · {sale.ligneNom}</strong></div><div><span>Sens</span><strong>{sale.sens === "ALLER" ? "Aller" : "Retour"}</strong></div>
+          <div><span>Vendu par</span><strong>{sale.receveurNom}</strong></div><div><span>Date de vente</span><strong>{formatDate(sale.vendueAtClient)}</strong></div>
+          <div><span>Reçu par le serveur</span><strong>{formatDate(sale.recueAtServeur)}</strong></div>{sale.annulation && <div className="detail-wide"><span>Motif d’annulation</span><strong>{sale.annulation.motif}</strong></div>}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export default function AdminFeaturePages(props: Props) {
   const {
     page, role, data, form, setValue, clearForm, loading, runAction, setError, requestConfirm, requestPrompt,
@@ -107,6 +131,18 @@ export default function AdminFeaturePages(props: Props) {
     loadSales, saleDetail, setSaleDetail, showSaleDetail,
   } = props;
 
+  const [busSearch, setBusSearch] = useState("");
+  const [lineSearch, setLineSearch] = useState("");
+  const [userSearch, setUserSearch] = useState("");
+  const [deviceSearch, setDeviceSearch] = useState("");
+  const [serviceSearch, setServiceSearch] = useState("");
+
+  const filteredBusRows = filterBySearch(busRows, busSearch, (bus) => `${bus.code} ${bus.nom}`);
+  const filteredLineRows = filterBySearch(lineRows, lineSearch, (line) => `${line.nom} ${line.reperes.map((stop) => stop.nom).join(" ")}`);
+  const filteredUserRows = filterBySearch(userRows, userSearch, (account) => `${account.nom} ${account.login} ${account.role}`);
+  const filteredDeviceRows = filterBySearch(deviceRows, deviceSearch, (device) => `${device.nom} ${device.prefixeTicket} ${device.receveur?.nom ?? ""}`);
+  const filteredServiceRows = filterBySearch(serviceRows, serviceSearch, (service) => `${service.bus?.code ?? ""} ${service.bus?.nom ?? ""} ${service.ligne?.nom ?? ""} ${service.receveur?.nom ?? ""}`);
+
   if (page === "bus") return (
     <>
       <PageHeading eyebrow="FLOTTE" title="Gestion des bus" description="Suivez les véhicules et définissez leur versement journalier attendu." />
@@ -119,9 +155,10 @@ export default function AdminFeaturePages(props: Props) {
           <div className="form-actions"><Button type="submit" disabled={loading}>{editingBus ? "Enregistrer" : "Créer le bus"}</Button>{editingBus && <Button variant="quiet" type="button" onClick={() => { setEditingBus(null); clearForm(); }}>Annuler</Button>}</div>
         </form>
       </Panel>
-      <Panel><PanelTitle title="Parc de bus" count={busRows.length} />
-        {busRows.length === 0 ? <Empty /> : <Table><thead><tr><th>BUS</th><th>VERSEMENT ATTENDU</th><th>STATUT</th><th /></tr></thead><tbody>
-          {busRows.map((bus) => <tr key={bus.id}>
+      <Panel className="filter-panel"><Field label="Rechercher" placeholder="Code ou nom du bus" value={busSearch} onChange={(event) => setBusSearch(event.target.value)} /></Panel>
+      <Panel><PanelTitle title="Parc de bus" count={filteredBusRows.length} />
+        {filteredBusRows.length === 0 ? <Empty>{busSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>BUS</th><th>VERSEMENT ATTENDU</th><th>STATUT</th><th /></tr></thead><tbody>
+          {filteredBusRows.map((bus) => <tr key={bus.id}>
             <td><strong>{bus.code}</strong><small className="table-sub">{bus.nom}</small></td>
             <td>{bus.versementAttenduGnf == null ? "Non défini" : formatGnf(bus.versementAttenduGnf)}</td>
             <td><Status active={bus.actif} /></td>
@@ -160,7 +197,7 @@ export default function AdminFeaturePages(props: Props) {
           </form>
         </Panel>
         <Panel className="simulator-panel">
-          <div className="simulator-icon">↔</div><p className="eyebrow">OUTIL DE CONTRÔLE</p><h2>Simulateur de prix</h2>
+          <div className="simulator-icon"><SwapIcon size={18} /></div><p className="eyebrow">OUTIL DE CONTRÔLE</p><h2>Simulateur de prix</h2>
           <p className="muted">Le montant est calculé par le module tarifaire partagé avec le backend.</p>
           <div className="form-stack">
             <SelectField label="Sens" value={simDirection} onChange={(event) => setSimDirection(event.target.value as "ALLER" | "RETOUR")}><option value="ALLER">Aller</option><option value="RETOUR">Retour</option></SelectField>
@@ -176,8 +213,9 @@ export default function AdminFeaturePages(props: Props) {
           </div>
         </Panel>
       </div>
-      <Panel><PanelTitle title="Lignes configurées" count={lineRows.length} />
-        {lineRows.length === 0 ? <Empty /> : <Table><thead><tr><th>LIGNE</th><th>REPÈRES</th><th>STATUT</th><th /></tr></thead><tbody>{lineRows.map((line) => <tr key={line.id}>
+      <Panel className="filter-panel"><Field label="Rechercher" placeholder="Nom de ligne ou repère" value={lineSearch} onChange={(event) => setLineSearch(event.target.value)} /></Panel>
+      <Panel><PanelTitle title="Lignes configurées" count={filteredLineRows.length} />
+        {filteredLineRows.length === 0 ? <Empty>{lineSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>LIGNE</th><th>REPÈRES</th><th>STATUT</th><th /></tr></thead><tbody>{filteredLineRows.map((line) => <tr key={line.id}>
           <td><strong>{line.nom}</strong></td><td>{line.reperes.map((stop) => stop.nom).join(" → ")}</td><td><Status active={line.actif} /></td>
           <td className="row-actions">
             <Button variant="quiet" onClick={() => { setEditingLine(line); setValue("nom", line.nom); setStops(line.reperes.map((stop) => ({ ...stop }))); clearNetworkValidation(); }}>Modifier</Button>
@@ -215,8 +253,9 @@ export default function AdminFeaturePages(props: Props) {
         <Field label="Mot de passe initial (12 caractères minimum)" type="password" minLength={12} value={form.motDePasse ?? ""} onChange={(event) => setValue("motDePasse", event.target.value)} required />
         <div className="form-actions"><Button type="submit" disabled={loading}>Créer le compte</Button></div>
       </form></Panel>
-      <Panel><PanelTitle title="Comptes" count={userRows.length} />
-        {userRows.length === 0 ? <Empty /> : <Table><thead><tr><th>UTILISATEUR</th><th>RÔLE</th><th>STATUT</th><th /></tr></thead><tbody>{userRows.map((account) => <tr key={account.id}>
+      <Panel className="filter-panel"><Field label="Rechercher" placeholder="Nom, identifiant ou rôle" value={userSearch} onChange={(event) => setUserSearch(event.target.value)} /></Panel>
+      <Panel><PanelTitle title="Comptes" count={filteredUserRows.length} />
+        {filteredUserRows.length === 0 ? <Empty>{userSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>UTILISATEUR</th><th>RÔLE</th><th>STATUT</th><th /></tr></thead><tbody>{filteredUserRows.map((account) => <tr key={account.id}>
           <td><strong>{account.nom}</strong><small className="table-sub">{account.login}</small></td><td>{account.role}</td><td><Status active={account.actif} /></td>
           <td className="row-actions">
             <Button variant="quiet" onClick={() => requestConfirm(`Confirmer la ${account.actif ? "désactivation" : "réactivation"} de ${account.nom} ?`, () => void runAction(`/utilisateurs/${account.id}`, "PATCH", { actif: !account.actif }, account.actif ? "Compte désactivé." : "Compte réactivé."))}>{account.actif ? "Désactiver" : "Réactiver"}</Button>
@@ -239,8 +278,9 @@ export default function AdminFeaturePages(props: Props) {
         <SelectField label="Receveur attribué (facultatif)" value={form.receveurId ?? ""} onChange={(event) => setValue("receveurId", event.target.value)}><option value="">Non attribué</option>{((data.receivers ?? []) as Account[]).map((receiver) => <option key={receiver.id} value={receiver.id}>{receiver.nom}</option>)}</SelectField>
         <div className="form-actions"><Button type="submit" disabled={loading}>{editingDevice ? "Enregistrer" : "Ajouter l’appareil"}</Button>{editingDevice && <Button variant="quiet" type="button" onClick={() => { setEditingDevice(null); clearForm(); }}>Annuler</Button>}</div>
       </form></Panel>
-      <Panel><PanelTitle title="Appareils attribués" count={deviceRows.length} />
-        {deviceRows.length === 0 ? <Empty /> : <Table><thead><tr><th>APPAREIL</th><th>PRÉFIXE</th><th>RECEVEUR</th><th>STATUT</th><th /></tr></thead><tbody>{deviceRows.map((device) => <tr key={device.id}>
+      <Panel className="filter-panel"><Field label="Rechercher" placeholder="Nom, préfixe ou receveur" value={deviceSearch} onChange={(event) => setDeviceSearch(event.target.value)} /></Panel>
+      <Panel><PanelTitle title="Appareils attribués" count={filteredDeviceRows.length} />
+        {filteredDeviceRows.length === 0 ? <Empty>{deviceSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>APPAREIL</th><th>PRÉFIXE</th><th>RECEVEUR</th><th>STATUT</th><th /></tr></thead><tbody>{filteredDeviceRows.map((device) => <tr key={device.id}>
           <td><strong>{device.nom}</strong></td><td><span className="code-pill">{device.prefixeTicket}</span></td><td>{device.receveur?.nom ?? "—"}</td><td><Status active={device.actif} /></td>
           <td className="row-actions"><Button variant="quiet" onClick={() => { setEditingDevice(device); setValue("nom", device.nom); setValue("receveurId", device.receveur?.id ?? ""); }}>Modifier</Button><Button variant="quiet" onClick={() => requestConfirm(`Confirmer la ${device.actif ? "désactivation" : "activation"} de ${device.nom} ?`, () => void runAction(`/appareils/${device.id}`, "PATCH", { actif: !device.actif }, device.actif ? "Appareil désactivé." : "Appareil activé."))}>{device.actif ? "Désactiver" : "Activer"}</Button></td>
         </tr>)}</tbody></Table>}
@@ -259,8 +299,9 @@ export default function AdminFeaturePages(props: Props) {
         {role === "TRANSPORTEUR" && <SelectField label="Appareil (facultatif)" value={form.appareilId ?? ""} onChange={(event) => setValue("appareilId", event.target.value)}><option value="">Sans appareil attribué</option>{((data.availableDevices ?? []) as Device[]).filter((device) => device.actif).map((device) => <option key={device.id} value={device.id}>{device.nom} · {device.prefixeTicket}</option>)}</SelectField>}
         <div className="form-actions"><Button type="submit" disabled={loading}>Ouvrir le service</Button></div>
       </form></Panel>
-      <Panel><PanelTitle title="Services enregistrés" count={serviceRows.length} />
-        {serviceRows.length === 0 ? <Empty /> : <Table><thead><tr><th>OUVERTURE</th><th>BUS / LIGNE</th><th>RECEVEUR</th><th>SENS</th><th>STATUT</th><th /></tr></thead><tbody>{serviceRows.map((service) => <tr key={service.id}>
+      <Panel className="filter-panel"><Field label="Rechercher" placeholder="Bus, ligne ou receveur" value={serviceSearch} onChange={(event) => setServiceSearch(event.target.value)} /></Panel>
+      <Panel><PanelTitle title="Services enregistrés" count={filteredServiceRows.length} />
+        {filteredServiceRows.length === 0 ? <Empty>{serviceSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>OUVERTURE</th><th>BUS / LIGNE</th><th>RECEVEUR</th><th>SENS</th><th>STATUT</th><th /></tr></thead><tbody>{filteredServiceRows.map((service) => <tr key={service.id}>
           <td>{formatDate(service.debutAt)}</td><td><strong>{service.bus?.code ?? "—"}</strong><small className="table-sub">{service.ligne?.nom ?? "—"}</small></td><td>{service.receveur?.nom ?? "—"}</td><td>{service.sens === "ALLER" ? "Aller" : "Retour"}</td>
           <td><span className={`status ${service.statut === "OUVERT" ? "status-active" : "status-inactive"}`}>{service.statut === "OUVERT" ? "Ouvert" : "Terminé"}</span></td><td>{service.statut === "OUVERT" && <Button variant="quiet" onClick={() => requestConfirm("Terminer ce service ?", () => void runAction(`/services/${service.id}`, "PATCH", { statut: "TERMINE" }, "Service terminé."))}>Terminer</Button>}</td>
         </tr>)}</tbody></Table>}
@@ -274,6 +315,7 @@ export default function AdminFeaturePages(props: Props) {
       <Panel className="filter-panel sales-filters">
         <Field label="Du" type="date" value={salesFrom} onChange={(event) => setSalesFrom(event.target.value)} />
         <Field label="Au" type="date" value={salesTo} onChange={(event) => setSalesTo(event.target.value)} />
+        <DatePresets onSelect={(newFrom, newTo) => { setSalesFrom(newFrom); setSalesTo(newTo); setSalesPage(1); loadSales(1, newFrom, newTo); }} />
         {(role === "TRANSPORTEUR" || role === "GESTIONNAIRE") && <>
           <SelectField label="Bus" value={salesBusId} onChange={(event) => setSalesBusId(event.target.value)}><option value="">Tous les bus</option>{((data.availableBuses ?? []) as Bus[]).map((bus) => <option key={bus.id} value={bus.id}>{bus.code}</option>)}</SelectField>
           <SelectField label="Ligne" value={salesLineId} onChange={(event) => setSalesLineId(event.target.value)}><option value="">Toutes les lignes</option>{((data.availableLines ?? []) as Line[]).map((line) => <option key={line.id} value={line.id}>{line.nom}</option>)}</SelectField>
@@ -298,18 +340,7 @@ export default function AdminFeaturePages(props: Props) {
           <Button variant="quiet" disabled={salesPage >= Math.ceil(Number(data.total) / 50) || loading} onClick={() => { const next = salesPage + 1; setSalesPage(next); loadSales(next); }}>Suivant →</Button>
         </div>}
       </Panel>
-      {saleDetail && <div className="detail-overlay" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setSaleDetail(null); }}>
-        <section className="detail-dialog" role="dialog" aria-modal="true" aria-labelledby="sale-detail-title">
-          <div className="panel-title"><h2 id="sale-detail-title">Détail du ticket</h2><button className="alert-close" onClick={() => setSaleDetail(null)} aria-label="Fermer">×</button></div>
-          <div className="detail-grid">
-            <div><span>Numéro</span><strong>{saleDetail.numeroTicket}</strong></div><div><span>Montant</span><strong>{formatGnf(saleDetail.montantGnf)}</strong></div>
-            <div><span>Trajet</span><strong>{saleDetail.monteeNom} → {saleDetail.destinationNom}</strong></div><div><span>Tarif par tronçon</span><strong>{formatGnf(saleDetail.prixUnitaireGnf)} × {saleDetail.troncons}</strong></div>
-            <div><span>Bus / ligne</span><strong>{saleDetail.busCode} · {saleDetail.ligneNom}</strong></div><div><span>Sens</span><strong>{saleDetail.sens === "ALLER" ? "Aller" : "Retour"}</strong></div>
-            <div><span>Vendu par</span><strong>{saleDetail.receveurNom}</strong></div><div><span>Date de vente</span><strong>{formatDate(saleDetail.vendueAtClient)}</strong></div>
-            <div><span>Reçu par le serveur</span><strong>{formatDate(saleDetail.recueAtServeur)}</strong></div>{saleDetail.annulation && <div className="detail-wide"><span>Motif d’annulation</span><strong>{saleDetail.annulation.motif}</strong></div>}
-          </div>
-        </section>
-      </div>}
+      {saleDetail && <SaleDetailDialog sale={saleDetail} onClose={() => setSaleDetail(null)} />}
     </>
   );
 
