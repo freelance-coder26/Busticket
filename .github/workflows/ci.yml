@@ -11,6 +11,23 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: busticket
+          POSTGRES_PASSWORD: busticket
+          POSTGRES_DB: busticket
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U busticket"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://busticket:busticket@localhost:5432/busticket
+      JWT_ACCESS_SECRET: ci-test-secret-at-least-32-characters-long
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,6 +37,8 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npx prisma generate
+      # Les tests d'intégration ne tournaient jamais en CI faute de DATABASE_URL : ce service Postgres les active réellement.
+      - run: npm run db:deploy
       - run: npm test
 
   frontend:

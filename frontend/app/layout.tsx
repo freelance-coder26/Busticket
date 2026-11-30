@@ -11,7 +11,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Administration | Gorohitech Billetterie",
+  title: "Administration | Magbana",
   description: "Administration sécurisée de la billetterie de bus.",
 };
 

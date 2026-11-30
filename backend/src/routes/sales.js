@@ -10,6 +10,7 @@ import { HttpError } from "../utils/http-error.js";
 import { toCsv, toExcelXml } from "../utils/tabular-export.js";
 import { idSchema, parseBody } from "../utils/validation.js";
 import { parseDateRange } from "../utils/date-range.js";
+import { parsePagination } from "../utils/pagination.js";
 
 const router = Router();
 const saleInputSchema = z.object({
@@ -103,8 +104,7 @@ router.post("/sync/ventes", authenticate, async (request, response) => {
 
 // Les ventes sont paginées et toujours filtrées par le tenant du jeton, jamais par un tenant fourni en URL.
 router.get("/ventes", authenticate, authorize("ventesLecture"), async (request, response) => {
-  const page = Math.max(1, Number.parseInt(request.query.page ?? "1", 10) || 1);
-  const pageSize = Math.min(100, Math.max(1, Number.parseInt(request.query.limit ?? "25", 10) || 25));
+  const { page, pageSize, skip, take } = parsePagination(request.query, { defaultLimit: 25 });
   const serviceFilter = {
     ...(request.query.busId ? { busId: parseBody(idSchema, request.query.busId) } : {}),
     ...(request.query.ligneId ? { ligneId: parseBody(idSchema, request.query.ligneId) } : {}),
@@ -133,8 +133,8 @@ router.get("/ventes", authenticate, authorize("ventesLecture"), async (request, 
     prisma.vente.findMany({
       where,
       orderBy: { recueAtServeur: "desc" },
-      skip: (page - 1) * pageSize,
-      take: pageSize,
+      skip,
+      take,
       include: { annulation: true },
     }),
   ]);

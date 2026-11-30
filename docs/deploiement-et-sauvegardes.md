@@ -67,6 +67,14 @@ pg_restore --no-owner --dbname "$env:RESTORE_DATABASE_URL" ".\busticket-YYYYMMDD
 
 Vérifier l'application des migrations et quelques données métier (transporteur, vente, annulation et journal d'audit), puis supprimer la base de test selon la procédure de l'équipe. Documenter la date, le résultat, la durée de restauration et les éventuels écarts. Définir une fréquence et une durée de rétention adaptées aux obligations de l'exploitation.
 
+## Retrait d'un transporteur
+
+Un transporteur ne peut jamais être supprimé une fois qu'il a de la donnée (ventes, services, etc.) : chaque table métier référence `Transporteur` avec `onDelete: Restrict`, précisément pour protéger l'historique financier d'une suppression en cascade. Pour retirer un transporteur qui cesse son activité :
+
+1. `PATCH /transporteurs/:id` avec `{ "actif": false }` (administrateur plateforme). Tous ses comptes utilisateurs perdent immédiatement l'accès (`authenticate` et `/auth/login` refusent tout compte dont le transporteur n'est plus `actif`), sans rien supprimer : ventes, services et journal d'audit restent consultables pour l'historique et la comptabilité.
+2. Il n'y a volontairement pas de statut d'archivage distinct : `actif=false` *est* le mécanisme d'archivage. Un futur besoin d'anonymisation (RGPD ou équivalent local) resterait une opération séparée et explicite, à ne jamais faire par suppression directe en base.
+3. Pour réactiver un transporteur réactivé plus tard, repasser `actif` à `true` par le même endpoint.
+
 ## Contrôles de sécurité avant mise en production
 
 - HTTPS obligatoire; secrets injectés à l'exécution et rotation de `JWT_ACCESS_SECRET` organisée.

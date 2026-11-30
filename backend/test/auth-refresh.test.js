@@ -61,3 +61,74 @@ test("un jeton de renouvellement déjà utilisé est rejeté (détection de rée
     ]);
   }
 });
+
+test("le rejeu d'un jeton déjà utilisé révoque aussi les autres sessions actives de l'utilisateur", { skip: !integrationEnabled }, async () => {
+  const suffix = randomBytes(6).toString("hex");
+  const password = randomBytes(18).toString("base64url");
+  const { default: bcrypt } = await import("bcryptjs");
+  const passwordHash = await bcrypt.hash(password, 4);
+  const carrier = await prisma.transporteur.create({ data: { nom: `Auth ${suffix}` } });
+  const user = await prisma.utilisateur.create({
+    data: {
+      transporteurId: carrier.id,
+      login: `auth-${suffix}`,
+      nom: "Utilisateur test",
+      motDePasseHash: passwordHash,
+      role: "TRANSPORTEUR",
+    },
+  });
+
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}/api`;
+  try {
+    async function login() {
+      const response = await fetch(`${baseUrl}/auth/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ login: user.login, motDePasse: password }),
+      });
+      assert.equal(response.status, 200);
+      return (response.headers.get("set-cookie") ?? "").match(/refreshToken=[^;]+/)?.[0];
+    }
+
+    // Deux connexions simulent deux appareils/sessions distincts pour le même utilisateur.
+    const cookieA = await login();
+    const cookieB = await login();
+    assert.ok(cookieA && cookieB && cookieA !== cookieB);
+
+    // La session A tourne une fois (son premier cookie devient obsolète), puis le même cookie est rejoué.
+    const rotated = await fetch(`${baseUrl}/auth/refresh`, { method: "POST", headers: { cookie: cookieA } });
+    assert.equal(rotated.status, 200);
+    const reuse = await fetch(`${baseUrl}/auth/refresh`, { method: "POST", headers: { cookie: cookieA } });
+    assert.equal(reuse.status, 401);
+
+    // La session B, pourtant jamais rejouée, doit être révoquée par précaution.
+    const sessionBAfterReuse = await fetch(`${baseUrl}/auth/refresh`, { method: "POST", headers: { cookie: cookieB } });
+    assert.equal(sessionBAfterReuse.status, 401);
+    assert.equal((await sessionBAfterReuse.json()).code, "REFRESH_INVALIDE");
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await prisma.$transaction([
+      prisma.jetonRefresh.deleteMany({ where: { transporteurId: carrier.id } }),
+      prisma.utilisateur.deleteMany({ where: { transporteurId: carrier.id } }),
+      prisma.transporteur.delete({ where: { id: carrier.id } }),
+    ]);
+  }
+});
+
+test("une requête de renouvellement avec une origine non autorisée est refusée", { skip: !integrationEnabled }, async () => {
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}/api`;
+  try {
+    const response = await fetch(`${baseUrl}/auth/refresh`, {
+      method: "POST",
+      headers: { origin: "https://site-malveillant.example", cookie: "refreshToken=invalide" },
+    });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "ORIGINE_INVALIDE");
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});

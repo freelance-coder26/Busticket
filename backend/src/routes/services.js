@@ -5,6 +5,7 @@ import { DEFAULT_FARE_GNF, OFFLINE_SESSION_MAX_DAYS } from "../config/business.j
 import { prisma } from "../db.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
+import { createService } from "../services/services.js";
 import { HttpError } from "../utils/http-error.js";
 import { idSchema, parseBody } from "../utils/validation.js";
 import { auditedUpdate, tenantId } from "./shared.js";
@@ -45,53 +46,7 @@ router.post("/services", authenticate, authorize("services"), async (request, re
     sens: z.enum(["ALLER", "RETOUR"]),
   }).strict(), request.body);
   const tenant = tenantId(request);
-  const receiverId = request.user.role === "RECEVEUR" ? request.user.id : input.receveurId;
-  if (!receiverId) throw new HttpError(400, "Le receveur du service est obligatoire.", "RECEVEUR_REQUIS");
-  const [bus, line, receiver, device] = await Promise.all([
-    prisma.bus.findFirst({ where: { id: input.busId, transporteurId: tenant, actif: true } }),
-    prisma.ligne.findFirst({
-      where: { id: input.ligneId, transporteurId: tenant, actif: true },
-      include: { reperes: { orderBy: { position: "asc" } } },
-    }),
-    prisma.utilisateur.findFirst({ where: { id: receiverId, transporteurId: tenant, role: "RECEVEUR", actif: true } }),
-    input.appareilId
-      ? prisma.appareil.findFirst({
-        where: {
-          id: input.appareilId,
-          transporteurId: tenant,
-          actif: true,
-          OR: [{ receveurId: null }, { receveurId: receiverId }],
-        },
-      })
-      : Promise.resolve(null),
-  ]);
-  if (!bus || !line || !receiver || (input.appareilId && !device)) {
-    throw new HttpError(400, "Bus, ligne, receveur ou appareil invalide pour ce transporteur.", "CONFIG_SERVICE_INVALIDE");
-  }
-  const debutAt = new Date();
-  const tariff = await prisma.tarifTransporteur.findFirst({
-    where: { transporteurId: tenant, dateEffet: { lte: debutAt } },
-    orderBy: { dateEffet: "desc" },
-  });
-  const service = await prisma.$transaction(async (transaction) => {
-    const created = await transaction.service.create({
-      data: {
-        transporteurId: tenant,
-        receveurId: receiverId,
-        busId: bus.id,
-        ligneId: line.id,
-        appareilId: device?.id,
-        sens: input.sens,
-        debutAt,
-        ligneNomSnapshot: line.nom,
-        busCodeSnapshot: bus.code,
-        reperesSnapshot: line.reperes.map(({ id: stopId, nom, position }) => ({ id: stopId, nom, position })),
-        tarifUnitaireGnfSnapshot: tariff?.montantGnf ?? DEFAULT_FARE_GNF,
-      },
-    });
-    await auditedUpdate(transaction, request, "Service", created.id, null, created);
-    return created;
-  });
+  const service = await prisma.$transaction((transaction) => createService(transaction, request.user, tenant, input));
   response.status(201).json({ service });
 });
 router.patch("/services/:id", authenticate, authorize("services"), async (request, response) => {

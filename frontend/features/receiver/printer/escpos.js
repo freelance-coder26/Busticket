@@ -65,7 +65,7 @@ export function formatTicketLines(ticket, { widthMm = 58, duplicate = false } = 
   if (!columns) throw new Error("Largeur de papier non prise en charge : choisissez 58 ou 80 mm.");
 
   const details = [
-    "GOROHITECH BILLETTERIE",
+    "MAGBANA",
     ...(duplicate ? ["*** DUPLICATA ***"] : []),
     "--------------------------------",
     `Transporteur : ${ticket.carrierName}`,

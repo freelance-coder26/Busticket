@@ -5,8 +5,9 @@ import { HttpError } from "./http-error.js";
 export function parseBody(schema, value) {
   const result = schema.safeParse(value);
   if (!result.success) {
-    const details = result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);
-    throw new HttpError(400, details.join("; "), "DONNEES_INVALIDES");
+    const details = result.error.issues.map((issue) => ({ champ: issue.path.join("."), message: issue.message }));
+    const summary = details.map((issue) => `${issue.champ}: ${issue.message}`).join("; ");
+    throw new HttpError(400, summary, "DONNEES_INVALIDES", details);
   }
   return result.data;
 }

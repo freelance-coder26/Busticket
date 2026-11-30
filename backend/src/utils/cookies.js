@@ -16,12 +16,13 @@ export function readRefreshCookie(request) {
   return null;
 }
 
+// Le chemin couvre /api et /api/v1 : le cookie reste valide quel que soit le préfixe appelé par le client.
 export function writeRefreshCookie(response, token, maxAgeMs) {
   response.cookie(REFRESH_COOKIE_NAME, token, {
     httpOnly: true,
     secure: true,
     sameSite: "none",
-    path: "/api/auth",
+    path: "/api",
     maxAge: maxAgeMs,
   });
 }
@@ -31,6 +32,6 @@ export function clearRefreshCookie(response) {
     httpOnly: true,
     secure: true,
     sameSite: "none",
-    path: "/api/auth",
+    path: "/api",
   });
 }

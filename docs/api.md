@@ -1,6 +1,12 @@
 # Référence API
 
-L'API Express est exposée sous `/api`. Elle utilise PostgreSQL via Prisma. En production, la servir uniquement derrière HTTPS. Sauf mention contraire, les routes métier demandent `Authorization: Bearer <accessToken>`.
+L'API Express est exposée sous `/api` et, à l'identique, sous `/api/v1` (même comportement, mêmes routes) : `/api/v1` est le préfixe recommandé pour toute nouvelle intégration, `/api` reste servi sans date de retrait pour les appareils déjà déployés sur le terrain. Elle utilise PostgreSQL via Prisma. En production, la servir uniquement derrière HTTPS. Sauf mention contraire, les routes métier demandent `Authorization: Bearer <accessToken>`.
+
+Une documentation interactive (OpenAPI) est servie sur `GET /api/docs` (page Swagger UI) et `GET /api/docs.json` (le document brut) — pratique pour explorer les endpoints sans relire ce fichier.
+
+Chaque réponse d'erreur porte un champ `requestId` (répété dans l'en-tête `x-request-id`) à fournir pour qu'un incident signalé par un client puisse être retrouvé dans les logs serveur. Une erreur de validation (`DONNEES_INVALIDES`) porte en plus un tableau `details: [{ "champ": "...", "message": "..." }]`, à côté du message `erreur` résumé habituel.
+
+`POST /auth/refresh` et `POST /auth/logout` vérifient l'en-tête `Origin` quand il est présent (toute requête de navigateur en porte un) et refusent avec `403 ORIGINE_INVALIDE` une origine hors de la liste autorisée (`WEB_ORIGIN`, l'app Capacitor) — une protection contre le CSRF sur les deux routes qui ne s'appuient que sur le cookie de renouvellement.
 
 ## Authentification et règles communes
 

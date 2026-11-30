@@ -15,7 +15,8 @@ function formatElapsedMinutes(minutes: number) {
 
 function TrendBadge({ pct }: { pct: number | null }) {
   if (pct === null) return null;
-  const positive = pct >= 0;
+  if (pct === 0) return <span className="stat-trend">= 0 % vs période précédente</span>;
+  const positive = pct > 0;
   return (
     <span className={`stat-trend ${positive ? "positive" : "negative"}`}>
       {positive ? "▲" : "▼"} {Math.abs(pct)} % vs période précédente

@@ -16,7 +16,7 @@ export async function authenticate(request, _response, next) {
     const token = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
     if (!token) throw new HttpError(401, "Authentification requise.", "AUTHENTIFICATION_REQUISE");
 
-    const claims = jwt.verify(token, accessSecret());
+    const claims = jwt.verify(token, accessSecret(), { algorithms: ["HS256"] });
     if (typeof claims !== "object" || typeof claims.sub !== "string") {
       throw new HttpError(401, "Jeton invalide.", "JETON_INVALIDE");
     }

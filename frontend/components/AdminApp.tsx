@@ -6,9 +6,10 @@ import { clearSession, getSession } from "../services/api.js";
 import { formatDate, formatGnf, pagesForRole, translateApiError, validateStops } from "../../shared/admin-utils.js";
 import { getSaleDetail, loadAdminPage, logout as logoutApi, runAdminAction } from "../features/admin/admin.api";
 import AdminFeaturePages from "../features/admin/AdminFeaturePages";
+import { AdminProvider } from "../features/admin/admin-context";
 import Dashboard from "../features/admin/dashboard/Dashboard";
 import { Button, ConfirmDialog, LogoutIcon, PromptDialog, type ConfirmRequest, type PromptRequest } from "../features/admin/admin-ui";
-import type { Account, Bus, Carrier, Data, Device, Line, Report, Sale, SaleDetail, Service, Session, Stop, Tariff } from "../features/admin/types";
+import type { AdminSectionData, Bus, Data, Device, Line, Report, SaleDetail, Service, Session, Stop } from "../features/admin/types";
 
 const today = new Date().toISOString().slice(0, 10);
 const emptyStops: Stop[] = [
@@ -333,15 +334,15 @@ export default function AdminApp() {
   }
 
   const currentPage = pages.find((page) => page.id === selectedPage) ?? pages[0];
-  const sectionData = (data[selectedPage] ?? {}) as Data;
-  const busRows = (sectionData.bus ?? []) as Bus[];
-  const lineRows = (sectionData.lignes ?? []) as Line[];
-  const tariffRows = (sectionData.tarifs ?? []) as Tariff[];
-  const userRows = (sectionData.utilisateurs ?? []) as Account[];
-  const deviceRows = (sectionData.appareils ?? []) as Device[];
-  const serviceRows = (sectionData.services ?? []) as Service[];
-  const saleRows = (sectionData.ventes ?? []) as Sale[];
-  const carrierRows = (sectionData.transporteurs ?? []) as Carrier[];
+  const sectionData: AdminSectionData = (data[selectedPage] as AdminSectionData | undefined) ?? {};
+  const busRows = sectionData.bus ?? [];
+  const lineRows = sectionData.lignes ?? [];
+  const tariffRows = sectionData.tarifs ?? [];
+  const userRows = sectionData.utilisateurs ?? [];
+  const deviceRows = sectionData.appareils ?? [];
+  const serviceRows = sectionData.services ?? [];
+  const saleRows = sectionData.ventes ?? [];
+  const carrierRows = sectionData.transporteurs ?? [];
 
   return (
     <div className="admin-shell">
@@ -405,77 +406,79 @@ export default function AdminApp() {
             />
           )}
 
-          <AdminFeaturePages
-            page={selectedPage}
-            role={user?.role ?? ""}
-            data={sectionData}
-            form={form}
-            setValue={setValue}
-            clearForm={() => setForm({})}
-            loading={loading}
-            runAction={runAction}
-            setError={setError}
-            requestConfirm={requestConfirm}
-            requestPrompt={requestPrompt}
-            busRows={busRows}
-            lineRows={lineRows}
-            tariffRows={tariffRows}
-            userRows={userRows}
-            deviceRows={deviceRows}
-            serviceRows={serviceRows}
-            saleRows={saleRows}
-            carrierRows={carrierRows}
-            onBusSubmit={handleBusSubmit}
-            onLineSubmit={handleLineSubmit}
-            onTariffSubmit={handleTariffSubmit}
-            onUserSubmit={handleUserSubmit}
-            onDeviceSubmit={handleDeviceSubmit}
-            onServiceSubmit={handleServiceSubmit}
-            onCarrierSubmit={handleCarrierSubmit}
-            editingBus={editingBus}
-            setEditingBus={setEditingBus}
-            editingLine={editingLine}
-            setEditingLine={setEditingLine}
-            editingDevice={editingDevice}
-            setEditingDevice={setEditingDevice}
-            stops={stops}
-            setStops={setStops}
-            resetStops={emptyStops}
-            networkValidated={networkValidated}
-            validateNetwork={validateNetwork}
-            clearNetworkValidation={() => setValidatedNetworkSnapshot(null)}
-            simBoarding={simBoarding}
-            setSimBoarding={setSimBoarding}
-            simDestination={simDestination}
-            setSimDestination={setSimDestination}
-            simDirection={simDirection}
-            setSimDirection={setSimDirection}
-            simFare={simFare}
-            setSimFare={setSimFare}
-            today={today}
-            salesFrom={salesFrom}
-            setSalesFrom={setSalesFrom}
-            salesTo={salesTo}
-            setSalesTo={setSalesTo}
-            salesPage={salesPage}
-            setSalesPage={setSalesPage}
-            salesBusId={salesBusId}
-            setSalesBusId={setSalesBusId}
-            salesLineId={salesLineId}
-            setSalesLineId={setSalesLineId}
-            salesReceiverId={salesReceiverId}
-            setSalesReceiverId={setSalesReceiverId}
-            salesStatus={salesStatus}
-            setSalesStatus={setSalesStatus}
-            loadSales={(pageNumber, overrideFrom, overrideTo) => { void loadPage("ventes", overrideFrom ?? salesFrom, overrideTo ?? salesTo, pageNumber); }}
-            saleDetail={saleDetail}
-            setSaleDetail={setSaleDetail}
-            showSaleDetail={(id) => { void showSaleDetail(id); }}
-          />
+          <AdminProvider value={{
+            page: selectedPage,
+            role: user?.role ?? "",
+            data: sectionData,
+            form,
+            setValue,
+            clearForm: () => setForm({}),
+            loading,
+            runAction,
+            setError,
+            requestConfirm,
+            requestPrompt,
+            busRows,
+            lineRows,
+            tariffRows,
+            userRows,
+            deviceRows,
+            serviceRows,
+            saleRows,
+            carrierRows,
+            onBusSubmit: handleBusSubmit,
+            onLineSubmit: handleLineSubmit,
+            onTariffSubmit: handleTariffSubmit,
+            onUserSubmit: handleUserSubmit,
+            onDeviceSubmit: handleDeviceSubmit,
+            onServiceSubmit: handleServiceSubmit,
+            onCarrierSubmit: handleCarrierSubmit,
+            editingBus,
+            setEditingBus,
+            editingLine,
+            setEditingLine,
+            editingDevice,
+            setEditingDevice,
+            stops,
+            setStops,
+            resetStops: emptyStops,
+            networkValidated,
+            validateNetwork,
+            clearNetworkValidation: () => setValidatedNetworkSnapshot(null),
+            simBoarding,
+            setSimBoarding,
+            simDestination,
+            setSimDestination,
+            simDirection,
+            setSimDirection,
+            simFare,
+            setSimFare,
+            today,
+            salesFrom,
+            setSalesFrom,
+            salesTo,
+            setSalesTo,
+            salesPage,
+            setSalesPage,
+            salesBusId,
+            setSalesBusId,
+            salesLineId,
+            setSalesLineId,
+            salesReceiverId,
+            setSalesReceiverId,
+            salesStatus,
+            setSalesStatus,
+            loadSales: (pageNumber, overrideFrom, overrideTo) => { void loadPage("ventes", overrideFrom ?? salesFrom, overrideTo ?? salesTo, pageNumber); },
+            saleDetail,
+            setSaleDetail,
+            showSaleDetail: (id) => { void showSaleDetail(id); },
+          }}>
+            <AdminFeaturePages />
+          </AdminProvider>
           <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />
           <PromptDialog request={promptRequest} onClose={() => setPromptRequest(null)} />
         </div>
-        <footer className="page-footer"><span>Gorohitech · Billetterie de bus</span><span>Interface d’administration · Accès protégé</span></footer>
+        <footer className="page-footer"><span>Magbana · Billetterie de bus</span><span>Interface d’administration · Accès protégé</span></footer>
       </main>
     </div>
   );

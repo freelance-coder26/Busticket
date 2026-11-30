@@ -10,7 +10,7 @@ type LoginResult = {
   accessToken: string;
 };
 
-// Page de connexion dédiée à l'administrateur plateforme (Gorohitech), séparée du login partagé
+// Page de connexion dédiée à l'administrateur plateforme (Magbana), séparée du login partagé
 // des transporteurs/gestionnaires/contrôleurs/receveurs pour garder cet accès à part.
 export default function PlatformLoginPage() {
   const router = useRouter();
@@ -63,9 +63,9 @@ export default function PlatformLoginPage() {
     <div className="login-screen">
       <div className="login-decoration" />
       <div className="login-card">
-        <div className="brand-mark">G</div>
+        <div className="brand-mark">M</div>
         <h1>Espace plateforme</h1>
-        <p className="muted">Réservé aux administrateurs Gorohitech. Gère les transporteurs et leur compte principal.</p>
+        <p className="muted">Réservé aux administrateurs Magbana. Gère les transporteurs et leur compte principal.</p>
 
         {error && (
           <div className="alert alert-error" role="alert">

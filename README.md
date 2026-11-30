@@ -1,4 +1,4 @@
-# Billetterie de bus urbains
+# Magbana — billetterie de bus urbains
 
 Monorepo développé selon les phases du [cahier des charges](./cahier-des-charges-billetterie-bus.md). Les phases 1 à 5 sont implémentées côté code; l’impression Bluetooth reste à valider sur une imprimante réelle.
 
@@ -8,11 +8,11 @@ Monorepo développé selon les phases du [cahier des charges](./cahier-des-charg
 - Calcul pur des tronçons, partagé via `shared/` : implémenté.
 - Tests unitaires du tarif : disponibles.
 - Tests d'intégration PostgreSQL : disponibles, à exécuter avec une base dédiée.
-- Interface présente dans `front/` : projet Next.js existant, non modifié pendant la phase 1. La migration vers React/Vite n'est pas incluse ici.
+- Interface présente dans `frontend/` : projet Next.js existant, non modifié pendant la phase 1. La migration vers React/Vite n'est pas incluse ici.
 - Phase 2 — administration Next.js : tableau de bord, ressources du transporteur, ventes, annulations, audit et espace plateforme implémentés.
 - Phase 5 — rapports détaillés, exports CSV/Excel, journal d'audit complété et guides de déploiement/utilisation documentés.
 
-La suite d'intégration backend a besoin de PostgreSQL et n'a pas été exécutée dans l'environnement courant (`DATABASE_URL` absent). Les tests unitaires frontend sont dans `front/test/`.
+La suite d'intégration backend nécessite PostgreSQL ; `npm test` dans `backend/` l'exécute automatiquement si `DATABASE_URL` est définie (une base locale est configurée pour le développement). Les tests unitaires frontend sont dans `frontend/test/`.
 
 ## Démarrage du backend
 

@@ -68,8 +68,8 @@ export default function LoginPage() {
     <div className="login-screen">
       <div className="login-decoration" />
       <div className="login-card">
-        <div className="brand-mark">GB</div>
-        <h1>Gorohitech · Billetterie</h1>
+        <div className="brand-mark">M</div>
+        <h1>Magbana</h1>
         <p className="muted">Votre espace de gestion. Connectez-vous pour suivre vos bus, vos ventes et vos recettes.</p>
 
         {error && (

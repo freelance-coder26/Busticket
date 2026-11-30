@@ -3,6 +3,7 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { formatDate, formatGnf, simulateFare, translateApiError, validateCancellationReason } from "../../../shared/admin-utils.js";
 import { Button, DatePresets, Empty, Field, PageHeading, Panel, PanelTitle, SelectField, Status, SwapIcon, Table, useDialogFocusTrap } from "./admin-ui";
+import { useAdminContext } from "./admin-context";
 import type { Account, AuditEvent, Bus, Carrier, Data, Device, Line, Sale, SaleDetail, Service, Stop, Tariff } from "./types";
 
 type Props = {
@@ -73,6 +74,8 @@ type Props = {
   showSaleDetail: (id: string) => void;
 };
 
+export type AdminFeaturePagesProps = Props;
+
 function getSimulationResult(stops: Stop[], boardingStopId: string, destinationStopId: string, direction: "ALLER" | "RETOUR", unitFareGnf: number) {
   try {
     return {
@@ -118,7 +121,7 @@ function SaleDetailDialog({ sale, onClose }: { sale: SaleDetail; onClose: () => 
   );
 }
 
-export default function AdminFeaturePages(props: Props) {
+export default function AdminFeaturePages() {
   const {
     page, role, data, form, setValue, clearForm, loading, runAction, setError, requestConfirm, requestPrompt,
     busRows, lineRows, tariffRows, userRows, deviceRows, serviceRows, saleRows, carrierRows,
@@ -129,7 +132,7 @@ export default function AdminFeaturePages(props: Props) {
     today, salesFrom, setSalesFrom, salesTo, setSalesTo, salesPage, setSalesPage,
     salesBusId, setSalesBusId, salesLineId, setSalesLineId, salesReceiverId, setSalesReceiverId, salesStatus, setSalesStatus,
     loadSales, saleDetail, setSaleDetail, showSaleDetail,
-  } = props;
+  } = useAdminContext();
 
   const [busSearch, setBusSearch] = useState("");
   const [lineSearch, setLineSearch] = useState("");
@@ -355,7 +358,7 @@ export default function AdminFeaturePages(props: Props) {
 
   if (page === "plateforme") return (
     <>
-      <PageHeading eyebrow="GOROHITECH" title="Espace plateforme" description="Gérez les transporteurs et leur compte principal. Chaque transporteur reste cloisonné côté serveur." />
+      <PageHeading eyebrow="MAGBANA" title="Espace plateforme" description="Gérez les transporteurs et leur compte principal. Chaque transporteur reste cloisonné côté serveur." />
       <Panel><h2>Créer un transporteur</h2><form className="form-grid" onSubmit={onCarrierSubmit}>
         <Field label="Nom du transporteur" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
         <Field label="Nom du compte principal" value={form.nomPrincipal ?? ""} onChange={(event) => setValue("nomPrincipal", event.target.value)} required />

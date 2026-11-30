@@ -9,19 +9,6 @@ import { SERVICE_SILENT_THRESHOLD_MINUTES } from "../config/business.js";
 
 const router = Router();
 
-// Le regroupement par jour calendaire reste applicatif : Prisma ne sait pas grouper par date tronquée.
-function sumBy(rows, keySelector) {
-  const groups = new Map();
-  for (const row of rows) {
-    const key = keySelector(row);
-    const current = groups.get(key) ?? { cle: key, tickets: 0, recettesGnf: 0 };
-    current.tickets += 1;
-    current.recettesGnf += row.montantGnf;
-    groups.set(key, current);
-  }
-  return [...groups.values()].sort((left, right) => String(left.cle).localeCompare(String(right.cle)));
-}
-
 // Les regroupements par bus, ligne et receveur sont poussés en SQL (groupBy) plutôt que chargés puis sommés en JS.
 function groupedFromAggregate(groups, keyField) {
   return groups
@@ -51,12 +38,24 @@ router.get("/rapports", authenticate, authorize("rapports"), async (request, res
     annulation: null,
   };
 
-  const [totals, busGroups, lineGroups, receiverGroups, dailyRows, cancellations, previousTotals] = await prisma.$transaction([
+  const [totals, busGroups, lineGroups, receiverGroups, dailyGroups, cancellations, previousTotals] = await prisma.$transaction([
     prisma.vente.aggregate({ where: activeSalesWhere, _sum: { montantGnf: true }, _count: true }),
     prisma.vente.groupBy({ by: ["busCode"], where: activeSalesWhere, _sum: { montantGnf: true }, _count: true }),
     prisma.vente.groupBy({ by: ["ligneNom"], where: activeSalesWhere, _sum: { montantGnf: true }, _count: true }),
     prisma.vente.groupBy({ by: ["receveurNom"], where: activeSalesWhere, _sum: { montantGnf: true }, _count: true }),
-    prisma.vente.findMany({ where: activeSalesWhere, select: { vendueAtClient: true, montantGnf: true } }),
+    // Regroupement par jour calendaire poussé en SQL (date_trunc) au lieu de charger toutes les lignes en mémoire.
+    prisma.$queryRaw`
+      SELECT to_char(date_trunc('day', "vendueAtClient"), 'YYYY-MM-DD') AS cle,
+             COUNT(*)::int AS tickets,
+             COALESCE(SUM("montantGnf"), 0)::int AS "recettesGnf"
+      FROM "Vente"
+      WHERE "transporteurId" = ${tenant}::uuid
+        AND "vendueAtClient" >= ${start}
+        AND "vendueAtClient" < ${end}
+        AND NOT EXISTS (SELECT 1 FROM "Annulation" WHERE "Annulation"."venteId" = "Vente".id)
+      GROUP BY 1
+      ORDER BY 1
+    `,
     prisma.annulation.findMany({
       where: { transporteurId: tenant, annuleeAt: { gte: start, lt: end } },
       include: { vente: { select: { receveurNom: true } } },
@@ -64,7 +63,6 @@ router.get("/rapports", authenticate, authorize("rapports"), async (request, res
     prisma.vente.aggregate({ where: previousSalesWhere, _sum: { montantGnf: true }, _count: true }),
   ]);
 
-  const groupedByDay = sumBy(dailyRows, (sale) => sale.vendueAtClient.toISOString().slice(0, 10));
   const groupedByBus = groupedFromAggregate(busGroups, "busCode");
   const groupedByLine = groupedFromAggregate(lineGroups, "ligneNom");
   const groupedByReceiver = groupedFromAggregate(receiverGroups, "receveurNom");
@@ -164,7 +162,7 @@ router.get("/rapports", authenticate, authorize("rapports"), async (request, res
       recettesVariationPct,
       ticketsVariationPct,
     },
-    parJour: groupedByDay,
+    parJour: dailyGroups,
     parBus: groupedByBus,
     parLigne: groupedByLine,
     parReceveur: groupedByReceiver,

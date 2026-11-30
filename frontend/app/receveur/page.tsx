@@ -8,6 +8,8 @@ import { formatGnf } from "../../../shared/admin-utils.js";
 import { apiRequest, clearSession, getSession } from "../../services/api.js";
 import { getReceiverStore } from "../../features/receiver/sqlite-receiver-store.js";
 import { printerService } from "../../features/receiver/printer/printer-service.js";
+import { formatTicketLines } from "../../features/receiver/printer/escpos.js";
+import { ConfirmDialog } from "../../features/admin/admin-ui";
 
 type Stop = { id: string; nom: string; position: number };
 type ReceiverSession = {
@@ -116,10 +118,11 @@ export default function ReceiverPage() {
   const [config, setConfig] = useState<Configuration | null>(null);
   const [services, setServices] = useState<Array<Configuration["service"]>>([]);
   const [sales, setSales] = useState<StoredSale[]>([]);
-  const [screen, setScreen] = useState<"dashboard" | "sale" | "history">("dashboard");
+  const [screen, setScreen] = useState<"dashboard" | "sale" | "ticket" | "history">("dashboard");
   const [boardingId, setBoardingId] = useState("");
   const [destinationId, setDestinationId] = useState("");
   const [preview, setPreview] = useState(false);
+  const [ticketPreview, setTicketPreview] = useState<StoredSale | null>(null);
   const [online, setOnline] = useState(false);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -142,6 +145,7 @@ export default function ReceiverPage() {
   const [printerError, setPrinterError] = useState("");
   const [finishConfirm, setFinishConfirm] = useState<{ message: string; unsynced: number } | null>(null);
   const syncRef = useRef<() => void>(() => {});
+  const printerDetailsRef = useRef<HTMLDetailsElement>(null);
 
   const stops = useMemo(() => config?.service.ligne.reperes ?? [], [config]);
   const availableDestinations = useMemo(() => {
@@ -190,6 +194,14 @@ export default function ReceiverPage() {
   useEffect(() => {
     return printerService.subscribe(setPrinterStatus);
   }, []);
+
+  // Le panneau imprimante est repliable, mais une erreur doit rester visible même s'il a été replié :
+  // on force son ouverture quand une nouvelle erreur apparaît, sans empêcher l'utilisateur de le replier ensuite.
+  useEffect(() => {
+    if ((printerError || printerStatus.message) && printerDetailsRef.current) {
+      printerDetailsRef.current.open = true;
+    }
+  }, [printerError, printerStatus.message]);
 
   useEffect(() => {
     let active = true;
@@ -252,7 +264,7 @@ export default function ReceiverPage() {
       window.removeEventListener("offline", onOffline);
       void networkListener?.remove();
     };
-  }, []);
+  }, [router]);
 
   async function loadServices() {
     setLoading(true);
@@ -360,6 +372,23 @@ export default function ReceiverPage() {
     }
   }
 
+  async function printTicketPreview() {
+    if (!ticketPreview || !config) return;
+    setPrinterBusy(true);
+    setPrinterError("");
+    try {
+      await printerService.printTicket(printableTicket(ticketPreview.data, config), { widthMm: paperWidthMm });
+      setNotice(`Ticket ${ticketPreview.data.numeroTicket} envoyé à l’imprimante.`);
+      setTicketPreview(null);
+      setScreen("dashboard");
+    } catch (printerRequestError) {
+      const detail = printerRequestError instanceof Error ? ` ${printerRequestError.message}` : "";
+      setPrinterError(`Impression non confirmée.${detail} La vente reste enregistrée et réimprimable depuis l’historique.`);
+    } finally {
+      setPrinterBusy(false);
+    }
+  }
+
   async function openService(serviceId: string) {
     const receiverStore = store;
     if (!receiverStore) {
@@ -432,17 +461,11 @@ export default function ReceiverPage() {
       setBoardingId(destinationId);
       setDestinationId("");
       setPreview(false);
-      setScreen("dashboard");
       await reloadSales(config.service.id);
-      try {
-        await printerService.printTicket(printableTicket(sale.data, config), { widthMm: paperWidthMm });
-        setNotice("Vente enregistrée et données du ticket envoyées à l’imprimante.");
-        setPrinterError("");
-      } catch (printerRequestError) {
-        const detail = printerRequestError instanceof Error ? ` ${printerRequestError.message}` : "";
-        setPrinterError(`Vente ${sale.data.numeroTicket} enregistrée, mais impression non confirmée. Réimprimez-la depuis l’historique.${detail}`);
-        setNotice("La vente reste enregistrée localement et sera synchronisée sans créer de doublon.");
-      }
+      setNotice("Vente enregistrée. Vérifiez le ticket avant de l’imprimer.");
+      setPrinterError("");
+      setTicketPreview(sale);
+      setScreen("ticket");
       if (online) void syncNow();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Impossible d’enregistrer la vente localement.");
@@ -498,22 +521,30 @@ export default function ReceiverPage() {
     }
   }
 
-  const currentSales = config ? sales.filter((sale) => sale.data.serviceId === config.service.id) : [];
-  const unsyncedCount = currentSales.filter((sale) => sale.status !== "SYNCED").length;
-  const todaySales = currentSales.filter((sale) => {
-    const soldAt = new Date(sale.data.vendueAtClient);
-    const today = new Date();
-    return soldAt.getFullYear() === today.getFullYear()
-      && soldAt.getMonth() === today.getMonth()
-      && soldAt.getDate() === today.getDate();
-  });
-  const dayRevenue = todaySales
-    .filter((sale) => sale.status !== "REJECTED")
-    .reduce((sum, sale) => sum + sale.data.montantGnf, 0);
-  const segmentsSummary = currentSales.reduce<Record<number, number>>((summary, sale) => {
+  const currentSales = useMemo(
+    () => (config ? sales.filter((sale) => sale.data.serviceId === config.service.id) : []),
+    [sales, config],
+  );
+  const unsyncedCount = useMemo(
+    () => currentSales.filter((sale) => sale.status !== "SYNCED").length,
+    [currentSales],
+  );
+  const dayRevenue = useMemo(() => {
+    const todaySales = currentSales.filter((sale) => {
+      const soldAt = new Date(sale.data.vendueAtClient);
+      const today = new Date();
+      return soldAt.getFullYear() === today.getFullYear()
+        && soldAt.getMonth() === today.getMonth()
+        && soldAt.getDate() === today.getDate();
+    });
+    return todaySales
+      .filter((sale) => sale.status !== "REJECTED")
+      .reduce((sum, sale) => sum + sale.data.montantGnf, 0);
+  }, [currentSales]);
+  const segmentsSummary = useMemo(() => currentSales.reduce<Record<number, number>>((summary, sale) => {
     summary[sale.data.troncons] = (summary[sale.data.troncons] ?? 0) + 1;
     return summary;
-  }, {});
+  }, {}), [currentSales]);
 
   if (!session) return <main className="loading-screen">Chargement…</main>;
 
@@ -521,20 +552,27 @@ export default function ReceiverPage() {
     <main className="receiver-screen">
       <div className="receiver-app">
         <header className="receiver-header">
-          <div><p className="eyebrow">GOROHITECH · RECEVEUR</p><strong>{session.utilisateur.nom}</strong></div>
+          <div><p className="eyebrow">MAGBANA · RECEVEUR</p><strong>{session.utilisateur.nom}</strong></div>
           <span className={online ? "receiver-network is-online" : "receiver-network"}>{online ? "En ligne" : "Hors ligne"}</span>
         </header>
 
-        {error && <div className="receiver-alert" role="alert">{error}<button onClick={() => setError("")} aria-label="Fermer">×</button></div>}
-        {notice && <div className="receiver-notice" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Fermer">×</button></div>}
+        {(error || notice) && (
+          <div className="receiver-banner-stack">
+            {error && <div className="receiver-alert" role="alert">{error}<button onClick={() => setError("")} aria-label="Fermer">×</button></div>}
+            {notice && <div className="receiver-notice" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Fermer">×</button></div>}
+          </div>
+        )}
 
-        <section className="receiver-card receiver-printer-card">
-          <div className="receiver-printer-heading">
+        <details ref={printerDetailsRef} className="receiver-card receiver-printer-card">
+          <summary className="receiver-printer-heading">
             <h2>Imprimante Bluetooth</h2>
             <span className={`receiver-printer-state state-${printerStatus.state.toLowerCase()}`}>
               {printerStateLabels[printerStatus.state] ?? printerStatus.state}
             </span>
-          </div>
+            <svg className="receiver-printer-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </summary>
           <p className="muted">
             {printerStatus.deviceName
               ? `Appareil : ${printerStatus.deviceName}`
@@ -576,6 +614,7 @@ export default function ReceiverPage() {
                     value={printerStatus.target
                       ? `${printerStatus.target.serviceUuid}/${printerStatus.target.characteristicUuid}`
                       : ""}
+                    title={printerStatus.target ? `${printerStatus.target.serviceUuid} / ${printerStatus.target.characteristicUuid}` : undefined}
                     onChange={(event) => {
                       const target = printerTargets.find((candidate) =>
                         `${candidate.serviceUuid}/${candidate.characteristicUuid}` === event.target.value);
@@ -588,9 +627,9 @@ export default function ReceiverPage() {
                       }
                     }}
                   >
-                    {printerTargets.map((target) => (
+                    {printerTargets.map((target, index) => (
                       <option key={`${target.serviceUuid}/${target.characteristicUuid}`} value={`${target.serviceUuid}/${target.characteristicUuid}`}>
-                        {target.serviceUuid} · {target.characteristicUuid} ({target.writeMode === "WITH_RESPONSE" ? "avec réponse" : "sans réponse"})
+                        Canal {index + 1} ({target.writeMode === "WITH_RESPONSE" ? "avec réponse" : "sans réponse"})
                       </option>
                     ))}
                   </select>
@@ -616,7 +655,7 @@ export default function ReceiverPage() {
           {(printerError || printerStatus.message) && (
             <p className="receiver-printer-error" role="alert">{printerError || printerStatus.message}</p>
           )}
-        </section>
+        </details>
 
         {!config ? (
           <section className="receiver-card">
@@ -636,7 +675,7 @@ export default function ReceiverPage() {
               <div><p className="eyebrow">SERVICE ACTIF · {config.service.sens === "ALLER" ? "ALLER" : "RETOUR"}</p><h1>{config.service.bus.code} · {config.service.ligne.nom}</h1></div>
               <div className="receiver-metrics"><div><span>Tickets du service</span><strong>{currentSales.length}</strong></div><div><span>Recettes du jour</span><strong>{formatGnf(dayRevenue)}</strong></div><div><span>À synchroniser</span><strong>{unsyncedCount}</strong></div></div>
               <div className="receiver-actions">
-                <button className="button button-primary receiver-main-action" onClick={() => { setDestinationId(""); setPreview(false); setScreen("sale"); }}>Nouvelle vente</button>
+                <button className="button button-primary receiver-main-action" onClick={() => { setDestinationId(""); setPreview(false); setTicketPreview(null); setScreen("sale"); }}>Nouvelle vente</button>
                 <button className="button button-quiet" onClick={() => { setScreen("history"); void reloadSales(config.service.id); }}>Historique</button>
                 <button className="button button-quiet" onClick={() => void syncNow()} disabled={syncing || !online}>{syncing ? "Synchronisation…" : "Synchroniser"}</button>
               </div>
@@ -656,10 +695,31 @@ export default function ReceiverPage() {
                 ) : (
                   <div className="receiver-confirm">
                     <p>Encaissez <strong>{formatGnf(farePreview()!.amountGnf)}</strong> pour le trajet <strong>{stops.find((stop) => stop.id === boardingId)?.nom}</strong> → <strong>{stops.find((stop) => stop.id === destinationId)?.nom}</strong> ({farePreview()!.segments} tronçon(s) × {formatGnf(config.tarif.montantGnf)}).</p>
+                    {printerService.isAvailable() && printerStatus.state !== "CONNECTED" && (
+                      <p className="receiver-warning">Imprimante non connectée : le ticket papier ne pourra pas être imprimé tout de suite. La vente sera quand même enregistrée et réimprimable depuis l’historique.</p>
+                    )}
                     <button className="button button-quiet receiver-main-action" onClick={() => setPreview(false)}>Modifier</button>
                     <button className="button button-primary receiver-main-action" onClick={() => void confirmSale()} disabled={loading}>{loading ? "Enregistrement…" : "Confirmer l’encaissement"}</button>
                   </div>
                 )}
+              </section>
+            )}
+
+            {screen === "ticket" && ticketPreview && (
+              <section className="receiver-card">
+                <h2>Aperçu du ticket</h2>
+                <div className="receiver-ticket-preview">
+                  <pre className="receiver-ticket-lines">
+                    {formatTicketLines(printableTicket(ticketPreview.data, config), { widthMm: paperWidthMm }).join("\n")}
+                  </pre>
+                </div>
+                {printerService.isAvailable() && printerStatus.state !== "CONNECTED" && (
+                  <p className="receiver-warning">Imprimante non connectée : la vente est enregistrée, vous pourrez imprimer ce ticket depuis l’historique.</p>
+                )}
+                <button className="button button-primary receiver-main-action" onClick={() => void printTicketPreview()} disabled={printerBusy || printerStatus.state !== "CONNECTED"}>
+                  {printerBusy ? "Impression…" : "Imprimer le ticket"}
+                </button>
+                <button className="receiver-link" onClick={() => { setTicketPreview(null); setScreen("dashboard"); }}>Fermer sans imprimer</button>
               </section>
             )}
 
@@ -689,17 +749,13 @@ export default function ReceiverPage() {
               <p>Tronçons : {Object.keys(segmentsSummary).length
                 ? Object.entries(segmentsSummary).sort(([left], [right]) => Number(left) - Number(right)).map(([segments, count]) => `${segments} tronçon(s) : ${count}`).join(" · ")
                 : "aucune vente"}</p>
-              {finishConfirm ? (
-                <div className="receiver-alert" role="alertdialog" aria-modal="true">
-                  <p>{finishConfirm.message}</p>
-                  <div className="receiver-actions">
-                    <button className="button button-quiet" onClick={() => setFinishConfirm(null)}>Annuler</button>
-                    <button className="button button-danger" onClick={() => void confirmFinishService()} disabled={loading}>Confirmer</button>
-                  </div>
-                </div>
-              ) : (
+              {!finishConfirm && (
                 <button className="button button-danger receiver-main-action" onClick={() => void finishService()} disabled={loading}>Terminer le service</button>
               )}
+              <ConfirmDialog
+                request={finishConfirm ? { message: finishConfirm.message, onConfirm: () => void confirmFinishService() } : null}
+                onClose={() => setFinishConfirm(null)}
+              />
             </section>
             <button className="receiver-link receiver-logout" onClick={() => void signOut()}>Se déconnecter</button>
           </>

@@ -1,5 +1,5 @@
 {
-  "name": "front",
+  "name": "frontend",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test test/*.test.js features/receiver/*.test.js features/receiver/printer/*.test.js && npm run test:components",
+    "test": "node --experimental-test-module-mocks --test test/*.test.js features/receiver/*.test.js features/receiver/printer/*.test.js && npm run test:components",
     "test:components": "node --import tsx/esm --import ./test/setup-dom.js --experimental-test-module-mocks --test test/components/*.test.tsx",
     "cap:sync": "cap sync android",
     "android:open": "cap open android",

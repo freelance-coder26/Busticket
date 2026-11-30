@@ -85,4 +85,20 @@ export type AuditEvent = {
 };
 export type Carrier = { id: string; nom: string; actif: boolean };
 export type Tariff = { id: string; montantGnf: number; dateEffet: string; createdAt: string };
+
+// La réponse API diffère selon la page admin sélectionnée ; ce type réunit tous les champs possibles
+// (chacun optionnel) pour que l'accès à un champ soit vérifié par le compilateur plutôt que forcé par `as`.
+export type AdminSectionData = {
+  bus?: Bus[];
+  lignes?: Line[];
+  tarifs?: Tariff[];
+  utilisateurs?: Account[];
+  appareils?: Device[];
+  services?: Service[];
+  ventes?: Sale[];
+  transporteurs?: Carrier[];
+  evenements?: AuditEvent[];
+  dashboard?: Report;
+  buses?: Bus[];
+};
 export type Data = Record<string, unknown>;

@@ -314,8 +314,12 @@ td strong { color: var(--ink); font-weight: 700; }
 .receiver-header strong { display: block; margin-top: 4px; color: var(--ink); font-size: 15px; }
 .receiver-network { padding: 7px 10px; border-radius: 20px; color: #785d27; background: #fff3d4; font-size: 11px; font-weight: 700; }
 .receiver-network.is-online { color: var(--mint-dark); background: #e8faf1; }
-.receiver-printer-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.receiver-printer-card > summary { cursor: pointer; list-style: none; }
+.receiver-printer-card > summary::-webkit-details-marker { display: none; }
+.receiver-printer-heading { display: flex; align-items: center; gap: 10px; }
 .receiver-printer-heading h2 { margin-bottom: 10px; }
+.receiver-printer-chevron { margin-left: auto; flex: 0 0 auto; color: var(--quiet); transition: transform .15s; }
+.receiver-printer-card[open] .receiver-printer-chevron { transform: rotate(180deg); }
 .receiver-printer-state { flex: 0 0 auto; padding: 6px 9px; border-radius: 20px; color: #785d27; background: #fff3d4; font-size: 10px; font-weight: 700; }
 .receiver-printer-state.state-connected { color: var(--mint-dark); background: #e8faf1; }
 .receiver-printer-state.state-printing, .receiver-printer-state.state-connecting, .receiver-printer-state.state-scanning { color: #285d78; background: #e5f3fa; }
@@ -348,6 +352,8 @@ td strong { color: var(--ink); font-weight: 700; }
 .receiver-confirm { display: grid; gap: 12px; }
 .receiver-confirm p { margin: 0 0 5px; color: #5c6878; line-height: 1.8; }
 .receiver-confirm p strong { color: var(--ink); }
+.receiver-ticket-preview { display: flex; justify-content: center; margin-bottom: 16px; }
+.receiver-ticket-lines { width: 100%; max-width: 320px; margin: 0; padding: 16px 14px; border: 1px dashed var(--line); border-radius: 6px; background: #fafafa; color: var(--ink); font-family: "Courier New", ui-monospace, monospace; font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .receiver-service-list, .receiver-history { display: grid; gap: 9px; margin-top: 17px; }
 .receiver-service-option { width: 100%; display: grid; gap: 6px; padding: 15px; border: 1px solid var(--line); border-radius: 9px; background: white; text-align: left; }
 .receiver-service-option:active { background: #f3f5fa; }
@@ -360,7 +366,8 @@ td strong { color: var(--ink); font-weight: 700; }
 .receiver-history span { max-width: 230px; margin-top: 5px; color: var(--quiet); font-size: 10px; }
 .receiver-warning { grid-column: 1 / -1; margin: 0; color: #8a641c; font-size: 11px; }
 .receiver-end-service p { margin: -7px 0 15px; color: var(--muted); font-size: 12px; line-height: 1.6; }
-.receiver-alert, .receiver-notice { position: relative; padding: 12px 38px 12px 13px; border-radius: 8px; font-size: 12px; line-height: 1.5; }
+.receiver-banner-stack { position: sticky; top: 8px; z-index: 5; display: grid; gap: 8px; }
+.receiver-alert, .receiver-notice { position: relative; padding: 12px 38px 12px 13px; border-radius: 8px; font-size: 12px; line-height: 1.5; box-shadow: 0 6px 18px rgba(8, 22, 64, .08); }
 .receiver-alert { color: #973d3d; background: #fff0ef; }
 .receiver-notice { color: var(--mint-dark); background: #e8faf1; }
 .receiver-alert button, .receiver-notice button { position: absolute; top: 8px; right: 9px; border: 0; color: inherit; background: transparent; font-size: 18px; }
