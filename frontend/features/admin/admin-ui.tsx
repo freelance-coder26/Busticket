@@ -139,7 +139,6 @@ export function DatePresets({ onSelect }: { onSelect: (from: string, to: string)
 export function Status({ active }: { active: boolean }) {
   return <span className={`status ${active ? "status-active" : "status-inactive"}`}>{active ? "Actif" : "Inactif"}</span>;
 }
-
 export type ConfirmRequest = { message: string; onConfirm: () => void };
 export type PromptRequest = {
   message: string;
@@ -244,3 +243,4 @@ function PromptDialogBody({ request, onClose }: { request: PromptRequest; onClos
     </div>
   );
 }
+
