@@ -1,6 +1,7 @@
 import { BleClient } from "@capacitor-community/bluetooth-le";
 import { Capacitor } from "@capacitor/core";
-import { buildTestPrintBytes, buildTicketBytes } from "./escpos.js";
+import { buildTestPrintBytes } from "./escpos.js";
+import { construireOctetsImpression } from "./imprimante-ticket.js";
 
 const PREFERENCE_KEY = "gorohitech-receiver-printer";
 const SCAN_DURATION_MS = 7000;
@@ -222,5 +223,7 @@ export const printerService = Object.freeze({
   disconnect,
   selectTarget,
   testPrint: (widthMm) => writeBytes(buildTestPrintBytes(widthMm)),
-  printTicket: (ticket, options) => writeBytes(buildTicketBytes(ticket, options)),
+  // Le mode (raster par défaut, texte en réglage) est choisi par l'appelant via options.mode ;
+  // voir imprimante-ticket.js pour l'interface ImprimanteTicket.
+  printTicket: (ticket, options) => writeBytes(construireOctetsImpression(ticket, options)),
 });

@@ -4,7 +4,7 @@ import { useState, type Dispatch, type FormEvent, type SetStateAction } from "re
 import { formatDate, formatGnf, simulateFare, translateApiError, validateCancellationReason } from "../../../shared/admin-utils.js";
 import { Button, DatePresets, Empty, Field, PageHeading, Panel, PanelTitle, SelectField, Status, SwapIcon, Table, useDialogFocusTrap } from "./admin-ui";
 import { useAdminContext } from "./admin-context";
-import type { Account, AuditEvent, Bus, Carrier, Data, Device, Line, Sale, SaleDetail, Service, Stop, Tariff } from "./types";
+import type { Account, AuditEvent, Bus, Carrier, Data, Device, Line, RapportJournalierDetail, RapportJournalierResume, Sale, SaleDetail, Service, Stop, Tariff } from "./types";
 
 type Props = {
   page: string;
@@ -72,6 +72,9 @@ type Props = {
   saleDetail: SaleDetail | null;
   setSaleDetail: (sale: SaleDetail | null) => void;
   showSaleDetail: (id: string) => void;
+  rapportDetail: RapportJournalierDetail | null;
+  setRapportDetail: (rapport: RapportJournalierDetail | null) => void;
+  showRapportDetail: (id: string) => void;
 };
 
 export type AdminFeaturePagesProps = Props;
@@ -111,10 +114,42 @@ function SaleDetailDialog({ sale, onClose }: { sale: SaleDetail; onClose: () => 
         <div className="panel-title"><h2 id="sale-detail-title">Détail du ticket</h2><button className="alert-close" onClick={onClose} aria-label="Fermer">×</button></div>
         <div className="detail-grid">
           <div><span>Numéro</span><strong>{sale.numeroTicket}</strong></div><div><span>Montant</span><strong>{formatGnf(sale.montantGnf)}</strong></div>
-          <div><span>Trajet</span><strong>{sale.monteeNom} → {sale.destinationNom}</strong></div><div><span>Tarif par tronçon</span><strong>{formatGnf(sale.prixUnitaireGnf)} × {sale.troncons}</strong></div>
+          <div><span>Trajet</span><strong>{sale.monteeNom && sale.destinationNom ? `${sale.monteeNom} → ${sale.destinationNom}` : `${sale.troncons} tronçon(s)`}</strong></div><div><span>Tarif par tronçon</span><strong>{formatGnf(sale.prixUnitaireGnf)} × {sale.troncons}</strong></div>
           <div><span>Bus / ligne</span><strong>{sale.busCode} · {sale.ligneNom}</strong></div><div><span>Sens</span><strong>{sale.sens === "ALLER" ? "Aller" : "Retour"}</strong></div>
           <div><span>Vendu par</span><strong>{sale.receveurNom}</strong></div><div><span>Date de vente</span><strong>{formatDate(sale.vendueAtClient)}</strong></div>
           <div><span>Reçu par le serveur</span><strong>{formatDate(sale.recueAtServeur)}</strong></div>{sale.annulation && <div className="detail-wide"><span>Motif d’annulation</span><strong>{sale.annulation.motif}</strong></div>}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// Détail figé d'une journée clôturée : purement en lecture, aucune action de modification n'existe
+// ici (la clôture n'est déclenchée que depuis l'application receveur, voir cahier des charges).
+function RapportDetailDialog({ rapport, onClose }: { rapport: RapportJournalierDetail; onClose: () => void }) {
+  const dialogRef = useDialogFocusTrap<HTMLElement>(onClose);
+  return (
+    <div className="detail-overlay" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section ref={dialogRef} tabIndex={-1} className="detail-dialog" role="dialog" aria-modal="true" aria-labelledby="rapport-detail-title">
+        <div className="panel-title"><h2 id="rapport-detail-title">Rapport du {rapport.dateJour}</h2><button className="alert-close" onClick={onClose} aria-label="Fermer">×</button></div>
+        <p className="muted">Bus {rapport.busCodeSnapshot} · {rapport.receveurNomSnapshot}</p>
+        <Table><thead><tr><th>TRAJET</th><th>DÉBUT → FIN</th><th>TICKETS</th><th>ATTENDU</th><th>COMPTÉ</th><th>ÉCART</th></tr></thead><tbody>
+          {rapport.trajets.map((trajet) => (
+            <tr key={trajet.serviceId}>
+              <td><strong>{trajet.ligneNom}{trajet.terminus ? ` - ${trajet.terminus}` : ""}</strong><small className="table-sub">{trajet.sens === "ALLER" ? "Aller" : "Retour"}</small></td>
+              <td>{formatDate(trajet.debutAt, { timeStyle: "short" })} → {trajet.finAt ? formatDate(trajet.finAt, { timeStyle: "short" }) : "—"}</td>
+              <td>{trajet.ticketsParPrix.reduce((total, ligne) => total + ligne.tickets, 0)}</td>
+              <td>{formatGnf(trajet.totalAttenduGnf)}</td>
+              <td>{formatGnf(trajet.especesCompteesGnf)}</td>
+              <td><strong className={trajet.ecartGnf < 0 ? "negative" : "positive"}>{formatGnf(trajet.ecartGnf)}</strong></td>
+            </tr>
+          ))}
+        </tbody></Table>
+        <div className="detail-grid">
+          <div><span>Tickets</span><strong>{rapport.totalTickets}</strong></div>
+          <div><span>Total attendu</span><strong>{formatGnf(rapport.totalAttenduGnf)}</strong></div>
+          <div><span>Espèces comptées</span><strong>{formatGnf(rapport.totalEspecesCompteesGnf)}</strong></div>
+          <div><span>Écart</span><strong className={rapport.totalEcartGnf < 0 ? "negative" : "positive"}>{formatGnf(rapport.totalEcartGnf)}</strong></div>
         </div>
       </section>
     </div>
@@ -132,6 +167,7 @@ export default function AdminFeaturePages() {
     today, salesFrom, setSalesFrom, salesTo, setSalesTo, salesPage, setSalesPage,
     salesBusId, setSalesBusId, salesLineId, setSalesLineId, salesReceiverId, setSalesReceiverId, salesStatus, setSalesStatus,
     loadSales, saleDetail, setSaleDetail, showSaleDetail,
+    rapportDetail, setRapportDetail, showRapportDetail,
   } = useAdminContext();
 
   const [busSearch, setBusSearch] = useState("");
@@ -254,12 +290,29 @@ export default function AdminFeaturePages() {
         <Field label="Téléphone (facultatif)" value={form.telephone ?? ""} onChange={(event) => setValue("telephone", event.target.value)} />
         <SelectField label="Rôle" value={form.role ?? "RECEVEUR"} onChange={(event) => setValue("role", event.target.value)}><option value="RECEVEUR">Receveur</option>{role === "TRANSPORTEUR" && <><option value="GESTIONNAIRE">Gestionnaire</option><option value="CONTROLEUR">Contrôleur</option></>}</SelectField>
         <Field label="Mot de passe initial (12 caractères minimum)" type="password" minLength={12} value={form.motDePasse ?? ""} onChange={(event) => setValue("motDePasse", event.target.value)} required />
+        {(form.role ?? "RECEVEUR") === "RECEVEUR" && (
+          <SelectField label="Bus attribué (facultatif)" value={form.busId ?? ""} onChange={(event) => setValue("busId", event.target.value)}>
+            <option value="">Non attribué</option>
+            {((data.availableBuses ?? []) as Bus[]).filter((bus) => bus.actif).map((bus) => <option key={bus.id} value={bus.id}>{bus.code} · {bus.nom}</option>)}
+          </SelectField>
+        )}
         <div className="form-actions"><Button type="submit" disabled={loading}>Créer le compte</Button></div>
       </form></Panel>
       <Panel className="filter-panel"><Field label="Rechercher" placeholder="Nom, identifiant ou rôle" value={userSearch} onChange={(event) => setUserSearch(event.target.value)} /></Panel>
       <Panel><PanelTitle title="Comptes" count={filteredUserRows.length} />
-        {filteredUserRows.length === 0 ? <Empty>{userSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>UTILISATEUR</th><th>RÔLE</th><th>STATUT</th><th /></tr></thead><tbody>{filteredUserRows.map((account) => <tr key={account.id}>
-          <td><strong>{account.nom}</strong><small className="table-sub">{account.login}</small></td><td>{account.role}</td><td><Status active={account.actif} /></td>
+        {filteredUserRows.length === 0 ? <Empty>{userSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>UTILISATEUR</th><th>RÔLE</th><th>BUS</th><th>STATUT</th><th /></tr></thead><tbody>{filteredUserRows.map((account) => <tr key={account.id}>
+          <td><strong>{account.nom}</strong><small className="table-sub">{account.login}</small></td><td>{account.role}</td>
+          <td>{account.role === "RECEVEUR" ? (
+            <select
+              aria-label={`Bus attribué à ${account.nom}`}
+              value={account.busId ?? ""}
+              onChange={(event) => void runAction(`/utilisateurs/${account.id}`, "PATCH", { busId: event.target.value || null }, event.target.value ? "Bus attribué." : "Bus retiré.")}
+            >
+              <option value="">Non attribué</option>
+              {((data.availableBuses ?? []) as Bus[]).filter((bus) => bus.actif).map((bus) => <option key={bus.id} value={bus.id}>{bus.code} · {bus.nom}</option>)}
+            </select>
+          ) : "—"}</td>
+          <td><Status active={account.actif} /></td>
           <td className="row-actions">
             <Button variant="quiet" onClick={() => requestConfirm(`Confirmer la ${account.actif ? "désactivation" : "réactivation"} de ${account.nom} ?`, () => void runAction(`/utilisateurs/${account.id}`, "PATCH", { actif: !account.actif }, account.actif ? "Compte désactivé." : "Compte réactivé."))}>{account.actif ? "Désactiver" : "Réactiver"}</Button>
             <Button variant="quiet" onClick={() => requestPrompt("Nouveau mot de passe (12 caractères minimum) :", (password) => {
@@ -306,7 +359,7 @@ export default function AdminFeaturePages() {
       <Panel><PanelTitle title="Services enregistrés" count={filteredServiceRows.length} />
         {filteredServiceRows.length === 0 ? <Empty>{serviceSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>OUVERTURE</th><th>BUS / LIGNE</th><th>RECEVEUR</th><th>SENS</th><th>STATUT</th><th /></tr></thead><tbody>{filteredServiceRows.map((service) => <tr key={service.id}>
           <td>{formatDate(service.debutAt)}</td><td><strong>{service.bus?.code ?? "—"}</strong><small className="table-sub">{service.ligne?.nom ?? "—"}</small></td><td>{service.receveur?.nom ?? "—"}</td><td>{service.sens === "ALLER" ? "Aller" : "Retour"}</td>
-          <td><span className={`status ${service.statut === "OUVERT" ? "status-active" : "status-inactive"}`}>{service.statut === "OUVERT" ? "Ouvert" : "Terminé"}</span></td><td>{service.statut === "OUVERT" && <Button variant="quiet" onClick={() => requestConfirm("Terminer ce service ?", () => void runAction(`/services/${service.id}`, "PATCH", { statut: "TERMINE" }, "Service terminé."))}>Terminer</Button>}</td>
+          <td><span className={`status ${service.statut === "OUVERT" ? "status-active" : "status-inactive"}`}>{service.statut === "OUVERT" ? "Ouvert" : service.statut === "CLOTURE" ? "Clôturé" : "Terminé"}</span></td><td>{service.statut === "OUVERT" && <Button variant="quiet" onClick={() => requestConfirm("Terminer ce service ?", () => void runAction(`/services/${service.id}`, "PATCH", { statut: "TERMINE" }, "Service terminé."))}>Terminer</Button>}</td>
         </tr>)}</tbody></Table>}
       </Panel>
     </>
@@ -329,7 +382,7 @@ export default function AdminFeaturePages() {
       </Panel>
       <Panel><PanelTitle title="Tickets" count={saleRows.length} />
         {saleRows.length === 0 ? <Empty>Aucune vente pour cette période.</Empty> : <Table><thead><tr><th>TICKET / DATE</th><th>TRAJET</th><th>BUS / RECEVEUR</th><th>MONTANT</th><th>STATUT</th><th /></tr></thead><tbody>{saleRows.map((sale) => <tr key={sale.id}>
-          <td><strong>{sale.numeroTicket}</strong><small className="table-sub">{formatDate(sale.vendueAtClient)}</small></td><td>{sale.ligneNom}<small className="table-sub">→ {sale.destinationNom} · {sale.troncons} tronçon(s)</small></td>
+          <td><strong>{sale.numeroTicket}</strong><small className="table-sub">{formatDate(sale.vendueAtClient)}</small></td><td>{sale.ligneNom}<small className="table-sub">{sale.destinationNom ? `→ ${sale.destinationNom} · ` : ""}{sale.troncons} tronçon(s)</small></td>
           <td>{sale.busCode}<small className="table-sub">{sale.receveurNom}</small></td><td><strong>{formatGnf(sale.montantGnf)}</strong></td><td>{sale.annulation ? <span className="status status-inactive">Annulée</span> : <span className="status status-active">Valide</span>}</td>
           <td className="row-actions"><Button variant="quiet" onClick={() => showSaleDetail(sale.id)}>Détail</Button>{!sale.annulation && role === "TRANSPORTEUR" && <Button variant="danger" onClick={() => requestPrompt("Motif obligatoire de l’annulation du ticket :", (reason) => {
             const reasonError = validateCancellationReason(reason);
@@ -346,6 +399,34 @@ export default function AdminFeaturePages() {
       {saleDetail && <SaleDetailDialog sale={saleDetail} onClose={() => setSaleDetail(null)} />}
     </>
   );
+
+  if (page === "journees") {
+    const rapportRows = (data.rapports ?? []) as RapportJournalierResume[];
+    return (
+      <>
+        <PageHeading eyebrow="CAISSE" title="Rapports journaliers" description="Instantanés figés par les receveurs à la clôture de leur journée : tickets, total attendu, espèces comptées et écart. Lecture seule — la clôture se fait depuis l’application receveur." />
+        {(role === "TRANSPORTEUR" || role === "GESTIONNAIRE") && (
+          <Panel className="filter-panel">
+            <SelectField label="Bus" value={salesBusId} onChange={(event) => setSalesBusId(event.target.value)}><option value="">Tous les bus</option>{((data.availableBuses ?? []) as Bus[]).map((bus) => <option key={bus.id} value={bus.id}>{bus.code}</option>)}</SelectField>
+            <SelectField label="Receveur" value={salesReceiverId} onChange={(event) => setSalesReceiverId(event.target.value)}><option value="">Tous les receveurs</option>{((data.availableUsers ?? []) as Account[]).filter((account) => account.role === "RECEVEUR").map((receiver) => <option key={receiver.id} value={receiver.id}>{receiver.nom}</option>)}</SelectField>
+          </Panel>
+        )}
+        <Panel><PanelTitle title="Journées clôturées" count={rapportRows.length} />
+          {rapportRows.length === 0 ? <Empty>Aucune journée clôturée pour ce filtre.</Empty> : <Table><thead><tr><th>JOUR</th><th>BUS / RECEVEUR</th><th>TRAJETS</th><th>TICKETS</th><th>ATTENDU</th><th>COMPTÉ</th><th>ÉCART</th><th /></tr></thead><tbody>{rapportRows.map((rapport) => <tr key={rapport.id}>
+            <td><strong>{rapport.dateJour}</strong></td>
+            <td>{rapport.busCodeSnapshot}<small className="table-sub">{rapport.receveurNomSnapshot}</small></td>
+            <td>{rapport.nombreTrajets}</td>
+            <td>{rapport.totalTickets}</td>
+            <td>{formatGnf(rapport.totalAttenduGnf)}</td>
+            <td>{formatGnf(rapport.totalEspecesCompteesGnf)}</td>
+            <td><strong className={rapport.totalEcartGnf < 0 ? "negative" : "positive"}>{formatGnf(rapport.totalEcartGnf)}</strong></td>
+            <td className="row-actions"><Button variant="quiet" onClick={() => showRapportDetail(rapport.id)}>Détail</Button></td>
+          </tr>)}</tbody></Table>}
+        </Panel>
+        {rapportDetail && <RapportDetailDialog rapport={rapportDetail} onClose={() => setRapportDetail(null)} />}
+      </>
+    );
+  }
 
   if (page === "audit") {
     const events = (data.evenements ?? []) as AuditEvent[];

@@ -9,6 +9,9 @@ export const ADMIN_PAGES = [
   { id: "appareils", label: "Appareils", roles: ["TRANSPORTEUR"] },
   { id: "services", label: "Services", roles: ["TRANSPORTEUR", "GESTIONNAIRE"] },
   { id: "ventes", label: "Ventes", roles: ["TRANSPORTEUR", "GESTIONNAIRE", "CONTROLEUR"] },
+  // Instantanés figés par les receveurs à la clôture de leur journée (voir backend/src/routes/journees.js) :
+  // lecture seule ici, la clôture elle-même ne se fait que depuis l'application receveur.
+  { id: "journees", label: "Rapports journaliers", roles: ["TRANSPORTEUR", "GESTIONNAIRE", "CONTROLEUR"] },
   { id: "audit", label: "Journal d’audit", roles: ["TRANSPORTEUR"] },
   { id: "plateforme", label: "Espace plateforme", roles: ["ADMIN_PLATEFORME"] },
 ];

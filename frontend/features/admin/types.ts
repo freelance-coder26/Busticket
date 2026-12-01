@@ -10,7 +10,13 @@ export type Session = { utilisateur: User; accessToken: string };
 export type Stop = { id?: string; nom: string; position: number | string };
 export type Line = { id: string; nom: string; actif: boolean; reperes: Stop[] };
 export type Bus = { id: string; code: string; nom: string; actif: boolean; versementAttenduGnf: number | null };
-export type Account = { id: string; nom: string; login: string; role: string; actif: boolean };
+export type Account = {
+  id: string; nom: string; login: string; role: string; actif: boolean;
+  // Bus attribué (receveurs seulement) : voir Utilisateur.busId, qui remplace la sélection de
+  // montée/descente sur l'écran de vente — le receveur ouvre un trajet avec ce bus déjà fixé.
+  busId?: string | null;
+  busAttribue?: { id: string; code: string; nom: string } | null;
+};
 export type Device = { id: string; nom: string; prefixeTicket: string; actif: boolean; receveur?: Account | null };
 export type Service = {
   id: string;
@@ -29,12 +35,14 @@ export type Sale = {
   ligneNom: string;
   busCode: string;
   receveurNom: string;
-  destinationNom: string;
+  // Nullables depuis le passage à la vente par boutons de prix (plus de montée/descente saisies) ;
+  // les ventes antérieures gardent ces valeurs pour l'historique.
+  destinationNom: string | null;
   vendueAtClient: string;
   annulation?: { motif: string } | null;
 };
 export type SaleDetail = Sale & {
-  monteeNom: string;
+  monteeNom: string | null;
   prixUnitaireGnf: number;
   sens: string;
   recueAtServeur: string;
@@ -85,6 +93,39 @@ export type AuditEvent = {
 };
 export type Carrier = { id: string; nom: string; actif: boolean };
 export type Tariff = { id: string; montantGnf: number; dateEffet: string; createdAt: string };
+
+// Rapport journalier : instantané figé à la clôture de journée par le receveur (voir
+// backend/prisma/schema.prisma, modèle RapportJournalier). La liste (GET /journees) ne renvoie que le
+// résumé ; le détail (GET /journees/:id) ajoute ticketsParPrix et trajets, voir RapportJournalierDetail.
+export type TicketsParPrixLigne = { montantGnf: number; tickets: number; sousTotalGnf: number };
+export type TrajetRapport = {
+  serviceId: string;
+  ligneNom: string;
+  terminus: string | null;
+  sens: string;
+  debutAt: string;
+  finAt: string | null;
+  ticketsParPrix: TicketsParPrixLigne[];
+  totalAttenduGnf: number;
+  especesCompteesGnf: number;
+  ecartGnf: number;
+};
+export type RapportJournalierResume = {
+  id: string;
+  dateJour: string;
+  busCodeSnapshot: string;
+  receveurNomSnapshot: string;
+  nombreTrajets: number;
+  totalTickets: number;
+  totalAttenduGnf: number;
+  totalEspecesCompteesGnf: number;
+  totalEcartGnf: number;
+  clotureeAt: string;
+};
+export type RapportJournalierDetail = RapportJournalierResume & {
+  ticketsParPrix: TicketsParPrixLigne[];
+  trajets: TrajetRapport[];
+};
 
 // La réponse API diffère selon la page admin sélectionnée ; ce type réunit tous les champs possibles
 // (chacun optionnel) pour que l'accès à un champ soit vérifié par le compilateur plutôt que forcé par `as`.

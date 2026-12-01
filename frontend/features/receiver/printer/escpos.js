@@ -47,40 +47,28 @@ function wrapText(text, columns) {
   return lines;
 }
 
-function formatGnf(amount) {
-  return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 })
-    .format(amount).replace(/[\u00a0\u202f]/g, " ")} GNF`;
-}
-
-function formatDate(value) {
-  return new Intl.DateTimeFormat("fr-FR", {
-    dateStyle: "short",
-    timeStyle: "short",
-    timeZone: "Africa/Conakry",
-  }).format(new Date(value));
-}
-
+// Le ticket passé ici est celui produit par ticket/construireTicket.js (source unique de vérité,
+// partagée avec le mode raster par défaut) : ce mode texte se contente de le mettre en forme en
+// ASCII étendu PC858, sans rien recalculer. Le QR code n'étant pas représentable en texte, on
+// imprime son contenu brut en toutes lettres — repli volontairement dégradé, puisque ce mode texte
+// est un réglage prévu pour plus tard ; le mode par défaut reste le raster, qui dessine le QR.
 export function formatTicketLines(ticket, { widthMm = 58, duplicate = false } = {}) {
   const columns = PAPER_COLUMNS[widthMm];
   if (!columns) throw new Error("Largeur de papier non prise en charge : choisissez 58 ou 80 mm.");
+  const duplicataActif = duplicate || ticket.duplicata;
 
   const details = [
     "MAGBANA",
-    ...(duplicate ? ["*** DUPLICATA ***"] : []),
+    ...(duplicataActif ? [ticket.ligneDuplicata ?? "*** DUPLICATA ***"] : []),
     "--------------------------------",
-    `Transporteur : ${ticket.carrierName}`,
-    `Ticket : ${ticket.ticketNumber}`,
-    `Ligne : ${ticket.lineName}`,
-    `Sens : ${ticket.direction === "RETOUR" ? "RETOUR" : "ALLER"}`,
-    `Date : ${formatDate(ticket.soldAt)}`,
-    `Montée : ${ticket.boardingStop}`,
-    `Descente : ${ticket.destinationStop}`,
-    `Tronçons : ${ticket.segments}`,
-    `Prix unitaire : ${formatGnf(ticket.unitFareGnf)}`,
-    `TOTAL : ${formatGnf(ticket.amountGnf)}`,
-    `Bus : ${ticket.busCode}`,
-    `Receveur : ${ticket.receiverLogin} (${ticket.receiverName})`,
-    "Merci",
+    ...ticket.lignesEnTete,
+    ...ticket.lignesTicketNumero,
+    `${ticket.ligneDate}   ${ticket.ligneHeure}`,
+    ticket.ligneTrajet,
+    ticket.ligneTroncons,
+    `${ticket.total.label} : ${ticket.total.montant}`,
+    ...ticket.piedDroite,
+    `QR : ${ticket.qrPayload}`,
   ];
 
   return details.flatMap((line) => wrapText(line, columns));

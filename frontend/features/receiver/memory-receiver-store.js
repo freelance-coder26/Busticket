@@ -1,8 +1,11 @@
+import { jourConakry } from "./ticket/jour-conakry.js";
+
 export class MemoryReceiverStore {
   configurations = new Map();
   sales = new Map();
-  counters = new Map();
+  counters = new Map(); // clé : `${busCode}|${jour}`
   duplicatePrints = new Map();
+  rapportsJournaliers = new Map();
 
   async saveConfiguration(configuration) {
     this.configurations.set(configuration.service.id, structuredClone(configuration));
@@ -17,17 +20,26 @@ export class MemoryReceiverStore {
     return [...this.configurations.values()].map((configuration) => structuredClone(configuration));
   }
 
+  peekNextTicketNumber(busCode, vendueAtClient) {
+    const jour = jourConakry(vendueAtClient);
+    const counter = (this.counters.get(`${busCode}|${jour}`) ?? 0) + 1;
+    const compteur = String(counter).padStart(4, "0");
+    return { jour, compteur, numeroTicket: `${busCode}-${jour}-${compteur}` };
+  }
+
   async createSale(input) {
     if (this.sales.has(input.clientVenteId)) {
       throw new Error(`Identifiant de vente déjà utilisé : ${input.clientVenteId}`);
     }
-    const previousCount = this.counters.get(input.appareilId) ?? 0;
-    const counter = previousCount + 1;
-    this.counters.set(input.appareilId, counter);
+    const jour = jourConakry(input.vendueAtClient);
+    const cle = `${input.busCode}|${jour}`;
+    const counter = (this.counters.get(cle) ?? 0) + 1;
+    this.counters.set(cle, counter);
     const sale = {
       data: {
         ...input,
-        numeroTicket: `${input.prefixeTicket}-${String(counter).padStart(6, "0")}`,
+        numeroTicket: `${input.busCode}-${jour}-${String(counter).padStart(4, "0")}`,
+        duplicataCount: 0,
       },
       status: "PENDING",
       message: null,
@@ -78,9 +90,28 @@ export class MemoryReceiverStore {
   }
 
   async recordDuplicatePrint(clientVenteId) {
-    if (!this.sales.has(clientVenteId)) throw new Error(`Vente locale introuvable : ${clientVenteId}`);
+    const sale = this.sales.get(clientVenteId);
+    if (!sale) throw new Error(`Vente locale introuvable : ${clientVenteId}`);
     const count = (this.duplicatePrints.get(clientVenteId) ?? 0) + 1;
     this.duplicatePrints.set(clientVenteId, count);
+    // Si la vente était déjà synchronisée, on la repasse en attente pour reporter ce nouveau
+    // compteur au serveur (voir sqlite-receiver-store.js pour la même règle côté stockage natif).
+    this.sales.set(clientVenteId, {
+      ...sale,
+      data: { ...sale.data, duplicataCount: count },
+      status: sale.status === "SYNCED" ? "PENDING" : sale.status,
+    });
     return count;
+  }
+
+  // Même rôle que SqliteReceiverStore.saveRapportJournalier/getLatestRapportJournalier : un simple
+  // cache pour la consultation hors ligne du dernier rapport journalier figé.
+  async saveRapportJournalier(rapport) {
+    this.rapportsJournaliers.set(rapport.id, structuredClone(rapport));
+  }
+
+  async getLatestRapportJournalier() {
+    const rapports = [...this.rapportsJournaliers.values()].sort((left, right) => right.dateJour.localeCompare(left.dateJour));
+    return rapports[0] ? structuredClone(rapports[0]) : null;
   }
 }

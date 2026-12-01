@@ -23,6 +23,7 @@ Les gestionnaires peuvent gérer les bus et lignes ainsi que les comptes receveu
 - Dans Ventes, filtrer la période, le bus, la ligne, le receveur ou le statut d'annulation. Examiner le détail du ticket avant toute annulation.
 - Une annulation exige un motif et reste dans l'historique; elle n'est jamais comptée dans les recettes nettes.
 - Consulter le Journal d'audit pour vérifier qui a créé/modifié une ressource, terminé un service ou annulé une vente.
+- Dans « Rapports journaliers », consulter les instantanés figés que chaque receveur a produits en clôturant sa journée (tickets, total attendu, espèces comptées, écart), filtrables par bus et par receveur. Lecture seule : la clôture elle-même se fait uniquement depuis l'application receveur, et un rapport déjà figé n'est jamais recalculé. Une entrée `RAPPORT_ANOMALIE` au Journal d'audit signale qu'une vente d'un trajet déjà clôturé a été annulée après coup — un cas à vérifier manuellement avec le receveur concerné.
 
 ## Comptes et sécurité opérationnelle
 

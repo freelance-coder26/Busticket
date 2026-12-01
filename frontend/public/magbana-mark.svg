@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 210" width="350" height="210" role="img" aria-label="Magbana">
+<g transform="translate(30 22)">
+  <defs><clipPath id="h"><path d="M10 126 L10 40 Q10 24 26 24 L196 24 Q212 24 222 36 L262 84 Q298 90 306 110 L306 126 Q306 138 294 138 L22 138 Q10 138 10 126 Z"/></clipPath></defs>
+  <!-- Carrosserie -->
+  <path d="M10 126 L10 40 Q10 24 26 24 L196 24 Q212 24 222 36 L262 84 Q298 90 306 110 L306 126 Q306 138 294 138 L22 138 Q10 138 10 126 Z" fill="#FFD400"/>
+  <!-- Bande verte (découpée aux contours de la carrosserie) -->
+  <g clip-path="url(#h)"><path d="M0 94 L250 94 Q300 96 330 112 L330 126 Q300 110 250 110 L0 110 Z" fill="#0F8A2F"/></g>
+  <!-- Vitres latérales + pare-brise incliné -->
+  <rect x="26" y="36" width="46" height="42" rx="7" fill="#1F3A5F"/>
+  <rect x="80" y="36" width="46" height="42" rx="7" fill="#1F3A5F"/>
+  <rect x="134" y="36" width="46" height="42" rx="7" fill="#1F3A5F"/>
+  <path d="M192 36 L206 36 Q212 36 216 41 L246 78 L192 78 Z" fill="#1F3A5F"/>
+  <!-- Ligne de porte -->
+  <path d="M186 30 L186 94" stroke="#111827" stroke-width="4" stroke-linecap="round"/>
+  <!-- Phare et pare-chocs -->
+  <rect x="290" y="100" width="16" height="14" rx="3" fill="#FFF6C2" stroke="#111827" stroke-width="3"/>
+  <rect x="270" y="126" width="38" height="12" rx="5" fill="#111827"/>
+  <!-- Contour général épais : garde la forme lisible en petit -->
+  <path d="M10 126 L10 40 Q10 24 26 24 L196 24 Q212 24 222 36 L262 84 Q298 90 306 110 L306 126 Q306 138 294 138 L22 138 Q10 138 10 126 Z" fill="none" stroke="#111827" stroke-width="7" stroke-linejoin="round"/>
+  <!-- Roues : passage de roue sombre, pneu, moyeu clair -->
+  <circle cx="76" cy="140" r="30" fill="#111827"/>
+  <circle cx="76" cy="140" r="23" fill="#111827"/>
+  <circle cx="76" cy="140" r="10" fill="#FFFFFF"/>
+  <circle cx="236" cy="140" r="30" fill="#111827"/>
+  <circle cx="236" cy="140" r="23" fill="#111827"/>
+  <circle cx="236" cy="140" r="10" fill="#FFFFFF"/>
+</g>
+</svg>

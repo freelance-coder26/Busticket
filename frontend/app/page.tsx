@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiRequest, getSession, setSession } from "../services/api.js";
+import Navbar from "../components/Navbar";
 
 type LoginResult = {
   utilisateur: { id: string; nom: string; login: string; role: string; transporteurId: string | null };
@@ -66,48 +67,50 @@ export default function LoginPage() {
 
   return (
     <div className="login-screen">
-      <div className="login-decoration" />
-      <div className="login-card">
-        <div className="brand-mark">M</div>
-        <h1>Magbana</h1>
-        <p className="muted">Votre espace de gestion. Connectez-vous pour suivre vos bus, vos ventes et vos recettes.</p>
+      <Navbar />
+      <div className="login-screen-body">
+        <div className="login-decoration" />
+        <div className="login-card">
+          <h1>Magbana</h1>
+          <p className="muted">Votre espace de gestion. Connectez-vous pour suivre vos bus, vos ventes et vos recettes.</p>
 
-        {error && (
-          <div className="alert alert-error" role="alert">
-            {error}
-            <button className="alert-close" onClick={() => setError("")} aria-label="Fermer">×</button>
-          </div>
-        )}
+          {error && (
+            <div className="alert alert-error" role="alert">
+              {error}
+              <button className="alert-close" onClick={() => setError("")} aria-label="Fermer">×</button>
+            </div>
+          )}
 
-        <form onSubmit={handleSubmit} className="form-stack">
-          <div className="field">
-            <label>Identifiant</label>
-            <input
-              required
-              autoComplete="username"
-              value={login}
-              onChange={(e) => setLogin(e.target.value)}
-              placeholder="ex: transporteur1"
-            />
-          </div>
-          <div className="field">
-            <label>Mot de passe</label>
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={motDePasse}
-              onChange={(e) => setMotDePasse(e.target.value)}
-            />
-          </div>
-          <button className="button button-primary" type="submit" disabled={loading}>
-            {loading ? "Connexion…" : "Se connecter"}
-          </button>
-        </form>
+          <form onSubmit={handleSubmit} className="form-stack">
+            <div className="field">
+              <label>Identifiant</label>
+              <input
+                required
+                autoComplete="username"
+                value={login}
+                onChange={(e) => setLogin(e.target.value)}
+                placeholder="ex: transporteur1"
+              />
+            </div>
+            <div className="field">
+              <label>Mot de passe</label>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={motDePasse}
+                onChange={(e) => setMotDePasse(e.target.value)}
+              />
+            </div>
+            <button className="button button-primary" type="submit" disabled={loading}>
+              {loading ? "Connexion…" : "Se connecter"}
+            </button>
+          </form>
 
-        <p className="login-footnote">
-          La sécurité des accès est vérifiée par le serveur.
-        </p>
+          <p className="login-footnote">
+            La sécurité des accès est vérifiée par le serveur.
+          </p>
+        </div>
       </div>
     </div>
   );

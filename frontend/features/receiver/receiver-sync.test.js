@@ -5,11 +5,9 @@ import { syncPendingSales } from "./receiver-sync.js";
 
 const saleInput = (id, overrides = {}) => ({
   clientVenteId: id,
-  prefixeTicket: "R1",
   appareilId: "device-1",
   serviceId: "service-1",
-  monteeRepereId: "stop-a",
-  destinationRepereId: "stop-b",
+  busCode: "BUS-1",
   troncons: 1,
   prixUnitaireGnf: 2000,
   montantGnf: 2000,
@@ -17,12 +15,28 @@ const saleInput = (id, overrides = {}) => ({
   ...overrides,
 });
 
-test("les tickets locaux restent uniques même après la création répétée", async () => {
+test("les tickets locaux restent uniques même après la création répétée, par bus et par jour", async () => {
   const store = new MemoryReceiverStore();
   const first = await store.createSale(saleInput("sale-1"));
   const second = await store.createSale(saleInput("sale-2"));
-  assert.equal(first.data.numeroTicket, "R1-000001");
-  assert.equal(second.data.numeroTicket, "R1-000002");
+  assert.equal(first.data.numeroTicket, "BUS-1-20261112-0001");
+  assert.equal(second.data.numeroTicket, "BUS-1-20261112-0002");
+});
+
+test("le compteur repart à 0001 le jour suivant, pour le même bus", async () => {
+  const store = new MemoryReceiverStore();
+  await store.createSale(saleInput("sale-jour-1"));
+  const lendemain = await store.createSale(saleInput("sale-jour-2", { vendueAtClient: "2026-11-13T08:00:00.000Z" }));
+  assert.equal(lendemain.data.numeroTicket, "BUS-1-20261113-0001");
+});
+
+test("peekNextTicketNumber lit le prochain numéro sans consommer le compteur", async () => {
+  const store = new MemoryReceiverStore();
+  const apercu = store.peekNextTicketNumber("BUS-1", "2026-11-12T10:00:00.000Z");
+  assert.equal(apercu.numeroTicket, "BUS-1-20261112-0001");
+  // L'aperçu ne doit rien avoir consommé : la vraie vente reprend le même numéro.
+  const vente = await store.createSale(saleInput("sale-apercu"));
+  assert.equal(vente.data.numeroTicket, "BUS-1-20261112-0001");
 });
 
 test("un UUID client dupliqué ne crée pas une deuxième vente locale", async () => {
@@ -72,6 +86,20 @@ test("une vente refusée demeure stockée localement pour correction", async () 
   assert.deepEqual(result, { accepted: 0, refused: 1, remaining: 0 });
   assert.equal(await store.countUnsyncedSales("service-1"), 1);
   assert.equal((await store.getSales())[0].message, "Tarif incohérent.");
+});
+
+test("réimprimer une vente déjà synchronisée la repasse en attente pour reporter le compteur au serveur", async () => {
+  const store = new MemoryReceiverStore();
+  await store.createSale(saleInput("sale-synced-reprint"));
+  await syncPendingSales(store, async () => ({
+    ventes: [{ clientVenteId: "sale-synced-reprint", statut: "ACCEPTEE" }],
+  }));
+  assert.equal((await store.getSales())[0].status, "SYNCED");
+
+  await store.recordDuplicatePrint("sale-synced-reprint");
+  const [sale] = await store.getSales();
+  assert.equal(sale.status, "PENDING");
+  assert.equal(sale.data.duplicataCount, 1);
 });
 
 test("une réponse sans confirmation ne supprime ni ne marque la vente", async () => {

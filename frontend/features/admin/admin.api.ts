@@ -7,6 +7,8 @@ import type {
   Data,
   Device,
   Line,
+  RapportJournalierDetail,
+  RapportJournalierResume,
   Report,
   Sale,
   SaleDetail,
@@ -40,6 +42,11 @@ export async function downloadSalesExport(from: string, to: string, format: "csv
 export async function getSaleDetail(id: string): Promise<SaleDetail> {
   const result = await apiRequest<{ vente: SaleDetail }>(`/ventes/${id}`);
   return result.vente;
+}
+
+export async function getRapportDetail(id: string): Promise<RapportJournalierDetail> {
+  const result = await apiRequest<{ rapport: RapportJournalierDetail }>(`/journees/${id}`);
+  return result.rapport;
 }
 
 type LoadAdminPageOptions = {
@@ -101,6 +108,21 @@ export async function loadAdminPage({
     return payload;
   }
 
+  if (page === "journees") {
+    const query = new URLSearchParams();
+    if (busId) query.set("busId", busId);
+    if (receiverId) query.set("receveurId", receiverId);
+    const payload = await apiRequest<{ rapports: RapportJournalierResume[]; total: number }>(`/journees?${query.toString()}`);
+    if (role === "TRANSPORTEUR" || role === "GESTIONNAIRE") {
+      const [busResult, userResult] = await Promise.all([
+        apiRequest<{ bus: Bus[] }>("/bus"),
+        apiRequest<{ utilisateurs: Account[] }>("/utilisateurs"),
+      ]);
+      return { ...payload, availableBuses: busResult.bus, availableUsers: userResult.utilisateurs };
+    }
+    return payload;
+  }
+
   if (page === "audit") {
     return apiRequest<{ evenements: AuditEvent[]; page: number; limite: number; total: number }>("/journal-audit?page=1&limit=50");
   }
@@ -139,6 +161,13 @@ export async function loadAdminPage({
   if (page === "appareils") {
     const accounts = await apiRequest<{ utilisateurs: Account[] }>("/utilisateurs");
     payload.receivers = accounts.utilisateurs.filter((account) => account.role === "RECEVEUR");
+  }
+
+  if (page === "utilisateurs") {
+    // Un bus attribué (Utilisateur.busId) permet au receveur d'ouvrir un trajet avec seulement
+    // ligne + terminus, sans le choisir lui-même (voir frontend/app/receveur/page.tsx).
+    const busResult = await apiRequest<{ bus: Bus[] }>("/bus");
+    payload.availableBuses = busResult.bus;
   }
 
   return payload;

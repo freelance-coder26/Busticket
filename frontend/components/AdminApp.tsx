@@ -4,12 +4,13 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { clearSession, getSession } from "../services/api.js";
 import { formatDate, formatGnf, pagesForRole, translateApiError, validateStops } from "../../shared/admin-utils.js";
-import { getSaleDetail, loadAdminPage, logout as logoutApi, runAdminAction } from "../features/admin/admin.api";
+import { getRapportDetail, getSaleDetail, loadAdminPage, logout as logoutApi, runAdminAction } from "../features/admin/admin.api";
 import AdminFeaturePages from "../features/admin/AdminFeaturePages";
+import Navbar from "./Navbar";
 import { AdminProvider } from "../features/admin/admin-context";
 import Dashboard from "../features/admin/dashboard/Dashboard";
 import { Button, ConfirmDialog, LogoutIcon, PromptDialog, type ConfirmRequest, type PromptRequest } from "../features/admin/admin-ui";
-import type { AdminSectionData, Bus, Data, Device, Line, Report, SaleDetail, Service, Session, Stop } from "../features/admin/types";
+import type { AdminSectionData, Bus, Data, Device, Line, RapportJournalierDetail, Report, SaleDetail, Service, Session, Stop } from "../features/admin/types";
 
 const today = new Date().toISOString().slice(0, 10);
 const emptyStops: Stop[] = [
@@ -52,6 +53,7 @@ export default function AdminApp() {
   const [salesReceiverId, setSalesReceiverId] = useState("");
   const [salesStatus, setSalesStatus] = useState("");
   const [saleDetail, setSaleDetail] = useState<SaleDetail | null>(null);
+  const [rapportDetail, setRapportDetail] = useState<RapportJournalierDetail | null>(null);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [promptRequest, setPromptRequest] = useState<PromptRequest | null>(null);
 
@@ -177,6 +179,7 @@ export default function AdminApp() {
       setStops(emptyStops);
       setValidatedNetworkSnapshot(null);
       setSaleDetail(null);
+      setRapportDetail(null);
     };
     if (hasUnsavedChanges) {
       requestConfirm("Changer de page ? Les modifications non enregistrées sur cette page seront perdues.", proceed);
@@ -190,6 +193,18 @@ export default function AdminApp() {
     setError("");
     try {
       setSaleDetail(await getSaleDetail(id));
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function showRapportDetail(id: string) {
+    setLoading(true);
+    setError("");
+    try {
+      setRapportDetail(await getRapportDetail(id));
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -271,12 +286,15 @@ export default function AdminApp() {
 
   async function handleUserSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const role = form.role ?? "RECEVEUR";
     await runAction("/utilisateurs", "POST", {
       login: form.login?.trim(),
       nom: form.nom?.trim(),
       motDePasse: form.motDePasse,
-      role: form.role,
+      role,
       ...(form.telephone?.trim() ? { telephone: form.telephone.trim() } : {}),
+      // Un bus attribué permet au receveur d'ouvrir un trajet sans le choisir lui-même.
+      ...(role === "RECEVEUR" && form.busId ? { busId: form.busId } : {}),
     }, "Utilisateur créé.");
   }
 
@@ -323,12 +341,14 @@ export default function AdminApp() {
   if (!pages.length) {
     return (
       <main className="login-screen">
-        <section className="login-card">
-          <div className="brand-mark">G</div>
-          <h1>Accès à l’administration non autorisé</h1>
-          <p className="muted">Le rôle « {user?.role} » n’a pas accès à l’administration web.</p>
-          <Button variant="quiet" onClick={logout}>Se déconnecter</Button>
-        </section>
+        <Navbar />
+        <div className="login-screen-body">
+          <section className="login-card">
+            <h1>Accès à l’administration non autorisé</h1>
+            <p className="muted">Le rôle « {user?.role} » n’a pas accès à l’administration web.</p>
+            <Button variant="quiet" onClick={logout}>Se déconnecter</Button>
+          </section>
+        </div>
       </main>
     );
   }
@@ -348,8 +368,8 @@ export default function AdminApp() {
     <div className="admin-shell">
       <aside className="sidebar">
         <div className="sidebar-brand">
-          <div className="brand-mark">G</div>
-          <div><strong>GOROHI</strong><small>GESTION · BUS</small></div>
+          <img src="/magbana-logo.svg" alt="Magbana" className="brand-logo" />
+          <small>GESTION · BUS</small>
         </div>
         <div className="sidebar-caption">ESPACE DE TRAVAIL</div>
         <nav className="main-nav" aria-label="Navigation principale">
@@ -372,7 +392,10 @@ export default function AdminApp() {
 
       <main className="main-area">
         <header className="topbar">
-          <div className="breadcrumb"><span>Administration</span><b>/</b><strong>{currentPage.label}</strong></div>
+          <div className="topbar-left">
+            <img src="/magbana-mark.svg" alt="Magbana" className="topbar-logo" />
+            <div className="breadcrumb"><span>Administration</span><b>/</b><strong>{currentPage.label}</strong></div>
+          </div>
           <div className="topbar-right">
             <span className="topbar-date">{formatDate(new Date(), { dateStyle: "full" })}</span>
             <span className="avatar avatar-small">{user?.nom?.slice(0, 1).toUpperCase()}</span>
@@ -472,6 +495,9 @@ export default function AdminApp() {
             saleDetail,
             setSaleDetail,
             showSaleDetail: (id) => { void showSaleDetail(id); },
+            rapportDetail,
+            setRapportDetail,
+            showRapportDetail: (id) => { void showRapportDetail(id); },
           }}>
             <AdminFeaturePages />
           </AdminProvider>

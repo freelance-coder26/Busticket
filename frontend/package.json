@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-test-module-mocks --test test/*.test.js features/receiver/*.test.js features/receiver/printer/*.test.js && npm run test:components",
+    "test": "node --experimental-test-module-mocks --test test/*.test.js features/receiver/*.test.js features/receiver/printer/*.test.js features/receiver/ticket/*.test.js && npm run test:components",
     "test:components": "node --import tsx/esm --import ./test/setup-dom.js --experimental-test-module-mocks --test test/components/*.test.tsx",
     "cap:sync": "cap sync android",
     "android:open": "cap open android",
@@ -22,6 +22,7 @@
     "@capacitor/core": "^8.6.0",
     "@capacitor/network": "^8.0.1",
     "next": "^16.4.6",
+    "qrcode-generator": "^1.4.4",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

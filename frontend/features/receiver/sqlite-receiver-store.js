@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { CapacitorSQLite, SQLiteConnection } from "@capacitor-community/sqlite";
 import { MemoryReceiverStore } from "./memory-receiver-store.js";
+import { jourConakry } from "./ticket/jour-conakry.js";
 
 const DATABASE_NAME = "gorohitech_receiver";
 let storePromise;
@@ -35,9 +36,16 @@ export class SqliteReceiverStore {
         client_id TEXT PRIMARY KEY NOT NULL,
         duplicate_count INTEGER NOT NULL DEFAULT 0 CHECK (duplicate_count >= 0)
       );
-      CREATE TABLE IF NOT EXISTS ticket_counters (
-        device_id TEXT PRIMARY KEY NOT NULL,
-        current_value INTEGER NOT NULL
+      CREATE TABLE IF NOT EXISTS ticket_counters_bus_jour (
+        bus_code TEXT NOT NULL,
+        jour TEXT NOT NULL,
+        current_value INTEGER NOT NULL,
+        PRIMARY KEY (bus_code, jour)
+      );
+      CREATE TABLE IF NOT EXISTS rapports_journaliers (
+        id TEXT PRIMARY KEY NOT NULL,
+        date_jour TEXT NOT NULL,
+        payload_json TEXT NOT NULL
       );
     `);
     return new SqliteReceiverStore(database);
@@ -64,30 +72,46 @@ export class SqliteReceiverStore {
     return (result.values ?? []).map(({ payload_json }) => JSON.parse(payload_json));
   }
 
+  // Compteur par bus et par jour (Africa/Conakry) : un même bus repart à 0001 chaque jour, quel que
+  // soit l'appareil utilisé. L'exclusivité « un seul trajet ouvert par bus » (voir services.js côté
+  // serveur) est la protection principale contre les collisions entre deux appareils ; ce compteur
+  // local reste la source de vérité hors ligne.
+  async peekNextTicketNumber(busCode, vendueAtClient) {
+    const jour = jourConakry(vendueAtClient);
+    const result = await this.database.query(
+      "SELECT current_value FROM ticket_counters_bus_jour WHERE bus_code = ? AND jour = ?",
+      [busCode, jour],
+    );
+    const compteur = (result.values?.[0]?.current_value ?? 0) + 1;
+    return { jour, compteur: String(compteur).padStart(4, "0"), numeroTicket: `${busCode}-${jour}-${String(compteur).padStart(4, "0")}` };
+  }
+
   async createSale(input) {
     await this.database.beginTransaction();
     try {
+      const jour = jourConakry(input.vendueAtClient);
       const result = await this.database.query(
-        "SELECT current_value FROM ticket_counters WHERE device_id = ?",
-        [input.appareilId],
+        "SELECT current_value FROM ticket_counters_bus_jour WHERE bus_code = ? AND jour = ?",
+        [input.busCode, jour],
       );
       const counter = (result.values?.[0]?.current_value ?? 0) + 1;
+      const compteur = String(counter).padStart(4, "0");
       const ticket = {
         clientVenteId: input.clientVenteId,
-        numeroTicket: `${input.prefixeTicket}-${String(counter).padStart(6, "0")}`,
+        numeroTicket: `${input.busCode}-${jour}-${compteur}`,
         serviceId: input.serviceId,
         appareilId: input.appareilId,
-        monteeRepereId: input.monteeRepereId,
-        destinationRepereId: input.destinationRepereId,
+        busCode: input.busCode,
         troncons: input.troncons,
         prixUnitaireGnf: input.prixUnitaireGnf,
         montantGnf: input.montantGnf,
         vendueAtClient: input.vendueAtClient,
+        duplicataCount: 0,
       };
       await this.database.run(
-        `INSERT INTO ticket_counters(device_id, current_value) VALUES(?, ?)
-         ON CONFLICT(device_id) DO UPDATE SET current_value = excluded.current_value`,
-        [input.appareilId, counter],
+        `INSERT INTO ticket_counters_bus_jour(bus_code, jour, current_value) VALUES(?, ?, ?)
+         ON CONFLICT(bus_code, jour) DO UPDATE SET current_value = excluded.current_value`,
+        [input.busCode, jour, counter],
       );
       await this.database.run(
         `INSERT INTO receiver_sales
@@ -166,6 +190,10 @@ export class SqliteReceiverStore {
     );
   }
 
+  // Une réimpression ne crée jamais de nouvelle vente ; elle met seulement à jour le compteur de
+  // réimpressions, imprimé en DUPLICATA. Si la vente d'origine était déjà synchronisée, on la
+  // repasse en attente pour que ce nouveau compteur soit aussi reporté au serveur (voir
+  // services/sales.js côté backend, qui l'accepte sans dupliquer la vente grâce au clientVenteId).
   async recordDuplicatePrint(clientVenteId) {
     const result = await this.database.run(
       `INSERT INTO ticket_reprints(client_id, duplicate_count)
@@ -178,7 +206,39 @@ export class SqliteReceiverStore {
       "SELECT duplicate_count FROM ticket_reprints WHERE client_id = ?",
       [clientVenteId],
     );
-    return count.values?.[0]?.duplicate_count;
+    const duplicateCount = count.values?.[0]?.duplicate_count;
+
+    const sale = await this.database.query(
+      "SELECT payload_json, status FROM receiver_sales WHERE client_id = ?",
+      [clientVenteId],
+    );
+    const row = sale.values?.[0];
+    if (row) {
+      const payload = { ...JSON.parse(row.payload_json), duplicataCount: duplicateCount };
+      const nextStatus = row.status === "SYNCED" ? "PENDING" : row.status;
+      await this.database.run(
+        "UPDATE receiver_sales SET payload_json = ?, status = ? WHERE client_id = ?",
+        [JSON.stringify(payload), nextStatus, clientVenteId],
+      );
+    }
+    return duplicateCount;
+  }
+
+  // Rapport journalier figé : mis en cache localement pour qu'il reste consultable hors ligne après
+  // sa clôture (la clôture elle-même exige le serveur, voir services/journees.js côté backend).
+  async saveRapportJournalier(rapport) {
+    await this.database.run(
+      `INSERT INTO rapports_journaliers(id, date_jour, payload_json) VALUES(?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json`,
+      [rapport.id, rapport.dateJour, JSON.stringify(rapport)],
+    );
+  }
+
+  async getLatestRapportJournalier() {
+    const result = await this.database.query(
+      "SELECT payload_json FROM rapports_journaliers ORDER BY date_jour DESC LIMIT 1",
+    );
+    return result.values?.[0] ? JSON.parse(result.values[0].payload_json) : null;
   }
 }
 
