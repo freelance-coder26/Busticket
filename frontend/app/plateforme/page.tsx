@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiRequest, getSession, setSession } from "../../services/api.js";
 import Navbar from "../../components/Navbar";
+import { Field } from "../../features/admin/admin-ui";
 
 type LoginResult = {
   utilisateur: { id: string; nom: string; login: string; role: string; transporteurId: string | null };
@@ -77,26 +78,22 @@ export default function PlatformLoginPage() {
           )}
 
           <form onSubmit={handleSubmit} className="form-stack">
-            <div className="field">
-              <label>Identifiant</label>
-              <input
-                required
-                autoComplete="username"
-                value={login}
-                onChange={(e) => setLogin(e.target.value)}
-                placeholder="ex: superadmin"
-              />
-            </div>
-            <div className="field">
-              <label>Mot de passe</label>
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                value={motDePasse}
-                onChange={(e) => setMotDePasse(e.target.value)}
-              />
-            </div>
+            <Field
+              label="Identifiant"
+              required
+              autoComplete="username"
+              value={login}
+              onChange={(e) => setLogin(e.target.value)}
+              placeholder="ex: superadmin"
+            />
+            <Field
+              label="Mot de passe"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={motDePasse}
+              onChange={(e) => setMotDePasse(e.target.value)}
+            />
             <button className="button button-primary" type="submit" disabled={loading}>
               {loading ? "Connexion…" : "Se connecter"}
             </button>

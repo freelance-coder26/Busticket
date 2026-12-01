@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { clearSession, getSession } from "../services/api.js";
 import { formatDate, formatGnf, navForRole, pagesForRole, translateApiError, validateStops } from "../../shared/admin-utils.js";
@@ -106,6 +106,15 @@ export default function AdminApp() {
     }
   }, [salesBusId, salesFrom, salesLineId, salesPage, salesReceiverId, salesStatus, salesTo, user]);
 
+  // Toujours la dernière version de loadPage (avec les filtres actuels), mais lue par un effet qui ne
+  // doit se redéclencher que sur un changement de page/session — jamais à chaque changement de filtre
+  // (voir l'effet suivant : appliquer un filtre reste une action explicite de l'utilisateur, via le
+  // bouton « Appliquer les filtres » ou « Actualiser », voir refreshPage exposé au contexte plus bas).
+  const loadPageRef = useRef(loadPage);
+  useEffect(() => {
+    loadPageRef.current = loadPage;
+  }, [loadPage]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
@@ -132,9 +141,9 @@ export default function AdminApp() {
 
   useEffect(() => {
     if (!session || !selectedPage) return;
-    const timer = window.setTimeout(() => void loadPage(selectedPage), 0);
+    const timer = window.setTimeout(() => void loadPageRef.current(selectedPage), 0);
     return () => window.clearTimeout(timer);
-  }, [session, selectedPage, loadPage]);
+  }, [session, selectedPage]);
 
   const setValue = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
 
@@ -187,6 +196,15 @@ export default function AdminApp() {
       setValidatedNetworkSnapshot(null);
       setSaleDetail(null);
       setRapportDetail(null);
+      // Les filtres par entité sont propres à la page quittée (ex. un filtre « bus » choisi sur
+      // Ventes ne doit pas s'appliquer silencieusement à Journées, qui partage le même état) : on les
+      // réinitialise à chaque changement de page. La période (salesFrom/salesTo), elle, reste
+      // volontairement conservée d'une page à l'autre.
+      setSalesBusId("");
+      setSalesLineId("");
+      setSalesReceiverId("");
+      setSalesStatus("");
+      setSalesPage(1);
     };
     if (hasUnsavedChanges) {
       requestConfirm("Changer de page ? Les modifications non enregistrées sur cette page seront perdues.", proceed);
@@ -529,6 +547,7 @@ export default function AdminApp() {
             salesStatus,
             setSalesStatus,
             loadSales: (pageNumber, overrideFrom, overrideTo) => { void loadPage("ventes", overrideFrom ?? salesFrom, overrideTo ?? salesTo, pageNumber); },
+            refreshPage: () => void loadPage(selectedPage),
             saleDetail,
             setSaleDetail,
             showSaleDetail: (id) => { void showSaleDetail(id); },

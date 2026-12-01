@@ -69,6 +69,7 @@ type Props = {
   salesStatus: string;
   setSalesStatus: (value: string) => void;
   loadSales: (pageNumber: number, from?: string, to?: string) => void;
+  refreshPage: () => void;
   saleDetail: SaleDetail | null;
   setSaleDetail: (sale: SaleDetail | null) => void;
   showSaleDetail: (id: string) => void;
@@ -166,7 +167,7 @@ export default function AdminFeaturePages() {
     simBoarding, setSimBoarding, simDestination, setSimDestination, simDirection, setSimDirection, simFare, setSimFare,
     today, salesFrom, setSalesFrom, salesTo, setSalesTo, salesPage, setSalesPage,
     salesBusId, setSalesBusId, salesLineId, setSalesLineId, salesReceiverId, setSalesReceiverId, salesStatus, setSalesStatus,
-    loadSales, saleDetail, setSaleDetail, showSaleDetail,
+    loadSales, refreshPage, saleDetail, setSaleDetail, showSaleDetail,
     rapportDetail, setRapportDetail, showRapportDetail,
   } = useAdminContext();
 
@@ -408,6 +409,7 @@ export default function AdminFeaturePages() {
           <Panel className="filter-panel">
             <SelectField label="Bus" value={salesBusId} onChange={(event) => setSalesBusId(event.target.value)}><option value="">Tous les bus</option>{((data.availableBuses ?? []) as Bus[]).map((bus) => <option key={bus.id} value={bus.id}>{bus.code}</option>)}</SelectField>
             <SelectField label="Receveur" value={salesReceiverId} onChange={(event) => setSalesReceiverId(event.target.value)}><option value="">Tous les receveurs</option>{((data.availableUsers ?? []) as Account[]).filter((account) => account.role === "RECEVEUR").map((receiver) => <option key={receiver.id} value={receiver.id}>{receiver.nom}</option>)}</SelectField>
+            <Button variant="quiet" onClick={refreshPage}>Appliquer les filtres</Button>
           </Panel>
         )}
         <Panel><PanelTitle title="Journées clôturées" count={rapportRows.length} />

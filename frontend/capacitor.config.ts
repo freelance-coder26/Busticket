@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: "Magbana",
   webDir: "out",
   android: {
-    backgroundColor: "#f5f8f7",
+    backgroundColor: "#f4f6fb",
   },
 };
 

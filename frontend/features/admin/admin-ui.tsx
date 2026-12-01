@@ -109,7 +109,7 @@ export function SelectField({
 }
 
 export function PageHeading({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) {
-  return <div className="page-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p className="muted">{description}</p></div><div className="heading-accent">G.</div></div>;
+  return <div className="page-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p className="muted">{description}</p></div><div className="heading-accent">M.</div></div>;
 }
 
 export function PanelTitle({ title, count }: { title: string; count: number }) {

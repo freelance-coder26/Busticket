@@ -1058,7 +1058,7 @@ export default function ReceiverPage() {
                 Annuler
               </button>
               <button
-                className="button button-danger receiver-main-action"
+                className="button button-primary receiver-main-action"
                 onClick={() => void confirmerClotureTrajet()}
                 disabled={loading || especesComptees.trim() === ""}
               >
