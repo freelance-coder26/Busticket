@@ -2,22 +2,56 @@ import { calculateFare } from "./fare.js";
 
 export const ADMIN_PAGES = [
   { id: "dashboard", label: "Tableau de bord", roles: ["TRANSPORTEUR", "CONTROLEUR"] },
-  { id: "bus", label: "Bus", roles: ["TRANSPORTEUR", "GESTIONNAIRE"] },
-  { id: "lignes", label: "Lignes & repères", roles: ["TRANSPORTEUR", "GESTIONNAIRE"] },
-  { id: "tarifs", label: "Tarifs", roles: ["TRANSPORTEUR"] },
-  { id: "utilisateurs", label: "Utilisateurs", roles: ["TRANSPORTEUR", "GESTIONNAIRE"] },
-  { id: "appareils", label: "Appareils", roles: ["TRANSPORTEUR"] },
-  { id: "services", label: "Services", roles: ["TRANSPORTEUR", "GESTIONNAIRE"] },
-  { id: "ventes", label: "Ventes", roles: ["TRANSPORTEUR", "GESTIONNAIRE", "CONTROLEUR"] },
+  { id: "bus", label: "Bus", roles: ["TRANSPORTEUR", "GESTIONNAIRE"], group: "reseau" },
+  // Le tarif par tronçon vit sur la même page que les lignes (un seul réglage global, pas assez
+  // consistant pour mériter sa propre entrée de menu) : voir AdminFeaturePages, bloc "lignes".
+  { id: "lignes", label: "Lignes & tarifs", roles: ["TRANSPORTEUR", "GESTIONNAIRE"], group: "reseau" },
+  { id: "utilisateurs", label: "Comptes", roles: ["TRANSPORTEUR", "GESTIONNAIRE"], group: "equipe" },
+  { id: "appareils", label: "Appareils", roles: ["TRANSPORTEUR"], group: "equipe" },
+  { id: "services", label: "Services", roles: ["TRANSPORTEUR", "GESTIONNAIRE"], group: "activite" },
+  { id: "ventes", label: "Ventes", roles: ["TRANSPORTEUR", "GESTIONNAIRE", "CONTROLEUR"], group: "activite" },
   // Instantanés figés par les receveurs à la clôture de leur journée (voir backend/src/routes/journees.js) :
   // lecture seule ici, la clôture elle-même ne se fait que depuis l'application receveur.
-  { id: "journees", label: "Rapports journaliers", roles: ["TRANSPORTEUR", "GESTIONNAIRE", "CONTROLEUR"] },
-  { id: "audit", label: "Journal d’audit", roles: ["TRANSPORTEUR"] },
+  { id: "journees", label: "Rapports journaliers", roles: ["TRANSPORTEUR", "GESTIONNAIRE", "CONTROLEUR"], group: "activite" },
+  { id: "audit", label: "Journal d’audit", roles: ["TRANSPORTEUR"], group: "activite" },
   { id: "plateforme", label: "Espace plateforme", roles: ["ADMIN_PLATEFORME"] },
+];
+
+// Regroupe les pages d'une même famille métier sous une seule entrée de sidebar (voir l'audit de
+// l'espace transporteur : 10 pages à plat n'étaient pas praticables). Ne change jamais les droits par
+// rôle, qui restent vérifiés page par page via `roles` ci-dessus et côté serveur par `authorize()`.
+export const ADMIN_GROUPS = [
+  { id: "reseau", label: "Réseau" },
+  { id: "equipe", label: "Équipe" },
+  { id: "activite", label: "Activité" },
 ];
 
 export function pagesForRole(role) {
   return ADMIN_PAGES.filter((page) => page.roles.includes(role));
+}
+
+// Structure affichée par la sidebar : pages autonomes telles quelles, pages groupées rattachées une
+// seule fois à leur entrée de groupe (ordre de première apparition dans ADMIN_PAGES).
+export function navForRole(role) {
+  const pages = pagesForRole(role);
+  const seenGroups = new Set();
+  const nav = [];
+  for (const page of pages) {
+    if (!page.group) {
+      nav.push({ kind: "page", id: page.id, label: page.label });
+      continue;
+    }
+    if (seenGroups.has(page.group)) continue;
+    seenGroups.add(page.group);
+    const group = ADMIN_GROUPS.find((candidate) => candidate.id === page.group);
+    nav.push({
+      kind: "group",
+      id: group.id,
+      label: group.label,
+      pages: pages.filter((candidate) => candidate.group === page.group).map(({ id, label }) => ({ id, label })),
+    });
+  }
+  return nav;
 }
 
 export function formatGnf(amount) {

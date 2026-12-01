@@ -13,6 +13,7 @@ import type {
   Sale,
   SaleDetail,
   Service,
+  Tariff,
 } from "./types";
 
 type RequestMethod = "POST" | "PATCH" | "DELETE";
@@ -135,11 +136,18 @@ export async function loadAdminPage({
   const result = await apiRequest<Record<string, unknown>>(`/${route}`);
   const key = page === "bus" ? "bus"
     : page === "lignes" ? "lignes"
-      : page === "tarifs" ? "tarifs"
-        : page === "utilisateurs" ? "utilisateurs"
-          : page === "appareils" ? "appareils"
-            : "services";
+      : page === "utilisateurs" ? "utilisateurs"
+        : page === "appareils" ? "appareils"
+          : "services";
   const payload: Data = { [key]: result[key] };
+
+  // Le tarif par tronçon est affiché sur la page "lignes" (voir shared/admin-utils.js) mais reste une
+  // route à part et réservée au TRANSPORTEUR côté serveur (backend/src/config/business.js) : on ne la
+  // charge donc que pour ce rôle, jamais pour GESTIONNAIRE qui recevrait un 403.
+  if (page === "lignes" && role === "TRANSPORTEUR") {
+    const tariffResult = await apiRequest<{ tarifs: Tariff[] }>("/tarifs");
+    payload.tarifs = tariffResult.tarifs;
+  }
 
   if (page === "services") {
     const [busResult, lineResult, userResult] = await Promise.all([

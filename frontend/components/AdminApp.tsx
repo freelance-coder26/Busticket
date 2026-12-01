@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { clearSession, getSession } from "../services/api.js";
-import { formatDate, formatGnf, pagesForRole, translateApiError, validateStops } from "../../shared/admin-utils.js";
+import { formatDate, formatGnf, navForRole, pagesForRole, translateApiError, validateStops } from "../../shared/admin-utils.js";
 import { getRapportDetail, getSaleDetail, loadAdminPage, logout as logoutApi, runAdminAction } from "../features/admin/admin.api";
 import AdminFeaturePages from "../features/admin/AdminFeaturePages";
 import Navbar from "./Navbar";
@@ -17,6 +17,12 @@ const emptyStops: Stop[] = [
   { nom: "", position: 0 },
   { nom: "", position: 1 },
 ];
+
+// shared/admin-utils.js est du JS non typé : on reconstitue ici la forme exacte de navForRole()
+// (page autonome, ou groupe avec ses pages) pour que TypeScript distingue les deux cas.
+type NavEntry =
+  | { kind: "page"; id: string; label: string }
+  | { kind: "group"; id: string; label: string; pages: { id: string; label: string }[] };
 
 function getErrorMessage(error: unknown) {
   if (error instanceof Error) {
@@ -65,6 +71,7 @@ export default function AdminApp() {
   }
 
   const pages = useMemo(() => pagesForRole(session?.utilisateur.role ?? ""), [session]);
+  const nav = useMemo(() => navForRole(session?.utilisateur.role ?? "") as NavEntry[], [session]);
   const user = session?.utilisateur;
   const networkSnapshot = JSON.stringify({
     nom: form.nom ?? "",
@@ -354,6 +361,7 @@ export default function AdminApp() {
   }
 
   const currentPage = pages.find((page) => page.id === selectedPage) ?? pages[0];
+  const currentGroup = nav.find((entry) => entry.kind === "group" && entry.pages.some((page) => page.id === selectedPage));
   const sectionData: AdminSectionData = (data[selectedPage] as AdminSectionData | undefined) ?? {};
   const busRows = sectionData.bus ?? [];
   const lineRows = sectionData.lignes ?? [];
@@ -373,12 +381,37 @@ export default function AdminApp() {
         </div>
         <div className="sidebar-caption">ESPACE DE TRAVAIL</div>
         <nav className="main-nav" aria-label="Navigation principale">
-          {pages.map((page, index) => (
-            <button key={page.id} className={`nav-item ${selectedPage === page.id ? "active" : ""}`} onClick={() => choosePage(page.id)}>
-              <span className="nav-number">{String(index + 1).padStart(2, "0")}</span>{page.label}
-              {selectedPage === page.id && <span className="nav-active-mark" />}
-            </button>
-          ))}
+          {nav.map((entry, index) => {
+            if (entry.kind === "page") {
+              return (
+                <button key={entry.id} className={`nav-item ${selectedPage === entry.id ? "active" : ""}`} onClick={() => choosePage(entry.id)}>
+                  <span className="nav-number">{String(index + 1).padStart(2, "0")}</span>{entry.label}
+                  {selectedPage === entry.id && <span className="nav-active-mark" />}
+                </button>
+              );
+            }
+            const groupActive = entry.pages.some((page) => page.id === selectedPage);
+            return (
+              <div key={entry.id} className="nav-group">
+                <button
+                  className={`nav-item ${groupActive ? "active" : ""}`}
+                  onClick={() => { if (!groupActive) choosePage(entry.pages[0].id); }}
+                >
+                  <span className="nav-number">{String(index + 1).padStart(2, "0")}</span>{entry.label}
+                  {groupActive && <span className="nav-active-mark" />}
+                </button>
+                {groupActive && (
+                  <div className="nav-subgroup">
+                    {entry.pages.map((page) => (
+                      <button key={page.id} className={`nav-subitem ${selectedPage === page.id ? "active" : ""}`} onClick={() => choosePage(page.id)}>
+                        {page.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </nav>
         <div className="sidebar-bottom">
           <div className="online-indicator"><i /> Espace sécurisé</div>
@@ -394,7 +427,11 @@ export default function AdminApp() {
         <header className="topbar">
           <div className="topbar-left">
             <img src="/magbana-mark.svg" alt="Magbana" className="topbar-logo" />
-            <div className="breadcrumb"><span>Administration</span><b>/</b><strong>{currentPage.label}</strong></div>
+            <div className="breadcrumb">
+              <span>Administration</span><b>/</b>
+              {currentGroup && <><span>{currentGroup.label}</span><b>/</b></>}
+              <strong>{currentPage.label}</strong>
+            </div>
           </div>
           <div className="topbar-right">
             <span className="topbar-date">{formatDate(new Date(), { dateStyle: "full" })}</span>

@@ -263,21 +263,20 @@ export default function AdminFeaturePages() {
           </td>
         </tr>)}</tbody></Table>}
       </Panel>
-    </>
-  );
-
-  if (page === "tarifs") return (
-    <>
-      <PageHeading eyebrow="TARIFICATION" title="Tarif par tronçon" description="Chaque changement prend effet à la date choisie et conserve l’historique." />
-      <Panel className="tariff-current"><span className="eyebrow">TARIF EN VIGUEUR</span><strong>{tariffRows.find((tariff) => new Date(tariff.dateEffet) <= new Date()) ? formatGnf(tariffRows.find((tariff) => new Date(tariff.dateEffet) <= new Date())!.montantGnf) : formatGnf(2000)}</strong><span className="muted">par tronçon</span></Panel>
-      <Panel><h2>Programmer un nouveau tarif</h2><form className="form-grid" onSubmit={onTariffSubmit}>
-        <Field label="Montant par tronçon (GNF)" type="number" min="1" value={form.montantGnf ?? ""} onChange={(event) => setValue("montantGnf", event.target.value)} required />
-        <Field label="Date d’effet" type="datetime-local" value={form.dateEffet ?? `${today}T00:00`} onChange={(event) => setValue("dateEffet", event.target.value)} required />
-        <div className="form-actions"><Button type="submit" disabled={loading}>Confirmer le nouveau tarif</Button></div>
-      </form></Panel>
-      <Panel><PanelTitle title="Historique des tarifs" count={tariffRows.length} />
-        {tariffRows.length === 0 ? <Empty>Le tarif par défaut est de 2 000 GNF par tronçon.</Empty> : <Table><thead><tr><th>MONTANT</th><th>DATE D’EFFET</th><th>ENREGISTRÉ LE</th></tr></thead><tbody>{tariffRows.map((tariff) => <tr key={tariff.id}><td><strong>{formatGnf(tariff.montantGnf)}</strong></td><td>{formatDate(tariff.dateEffet)}</td><td>{formatDate(tariff.createdAt)}</td></tr>)}</tbody></Table>}
-      </Panel>
+      {role === "TRANSPORTEUR" && (
+        <>
+          <PageHeading eyebrow="TARIFICATION" title="Tarif par tronçon" description="Chaque changement prend effet à la date choisie et conserve l’historique." />
+          <Panel className="tariff-current"><span className="eyebrow">TARIF EN VIGUEUR</span><strong>{tariffRows.find((tariff) => new Date(tariff.dateEffet) <= new Date()) ? formatGnf(tariffRows.find((tariff) => new Date(tariff.dateEffet) <= new Date())!.montantGnf) : formatGnf(2000)}</strong><span className="muted">par tronçon</span></Panel>
+          <Panel><h2>Programmer un nouveau tarif</h2><form className="form-grid" onSubmit={onTariffSubmit}>
+            <Field label="Montant par tronçon (GNF)" type="number" min="1" value={form.montantGnf ?? ""} onChange={(event) => setValue("montantGnf", event.target.value)} required />
+            <Field label="Date d’effet" type="datetime-local" value={form.dateEffet ?? `${today}T00:00`} onChange={(event) => setValue("dateEffet", event.target.value)} required />
+            <div className="form-actions"><Button type="submit" disabled={loading}>Confirmer le nouveau tarif</Button></div>
+          </form></Panel>
+          <Panel><PanelTitle title="Historique des tarifs" count={tariffRows.length} />
+            {tariffRows.length === 0 ? <Empty>Le tarif par défaut est de 2 000 GNF par tronçon.</Empty> : <Table><thead><tr><th>MONTANT</th><th>DATE D’EFFET</th><th>ENREGISTRÉ LE</th></tr></thead><tbody>{tariffRows.map((tariff) => <tr key={tariff.id}><td><strong>{formatGnf(tariff.montantGnf)}</strong></td><td>{formatDate(tariff.dateEffet)}</td><td>{formatDate(tariff.createdAt)}</td></tr>)}</tbody></Table>}
+          </Panel>
+        </>
+      )}
     </>
   );
 

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { calculateFare } from "../../shared/fare.js";
 import {
   formatGnf,
+  navForRole,
   pagesForRole,
   simulateFare,
   translateApiError,
@@ -48,8 +49,29 @@ test("le simulateur délègue au calculateur partagé existant", () => {
 test("les menus affichent uniquement les pages autorisées pour chaque rôle", () => {
   assert.deepEqual(pagesForRole("ADMIN_PLATEFORME").map(({ id }) => id), ["plateforme"]);
   assert.ok(pagesForRole("GESTIONNAIRE").some(({ id }) => id === "bus"));
-  assert.equal(pagesForRole("GESTIONNAIRE").some(({ id }) => id === "tarifs"), false);
+  assert.equal(pagesForRole("GESTIONNAIRE").some(({ id }) => id === "appareils"), false);
   assert.deepEqual(pagesForRole("RECEVEUR"), []);
+});
+
+test("la navigation regroupe les pages liées sans changer les droits par rôle", () => {
+  const transporteurNav = navForRole("TRANSPORTEUR");
+  assert.deepEqual(transporteurNav.map(({ id }) => id), ["dashboard", "reseau", "equipe", "activite"]);
+  assert.deepEqual(transporteurNav.find((entry) => entry.id === "reseau").pages.map(({ id }) => id), ["bus", "lignes"]);
+  assert.deepEqual(transporteurNav.find((entry) => entry.id === "equipe").pages.map(({ id }) => id), ["utilisateurs", "appareils"]);
+  assert.deepEqual(transporteurNav.find((entry) => entry.id === "activite").pages.map(({ id }) => id), ["services", "ventes", "journees", "audit"]);
+
+  // Le gestionnaire n'a ni tableau de bord, ni appareils, ni tarifs, ni audit : les groupes ne doivent
+  // contenir que ce à quoi il a droit, jamais la liste complète du transporteur.
+  const gestionnaireNav = navForRole("GESTIONNAIRE");
+  assert.deepEqual(gestionnaireNav.map(({ id }) => id), ["reseau", "equipe", "activite"]);
+  assert.deepEqual(gestionnaireNav.find((entry) => entry.id === "equipe").pages.map(({ id }) => id), ["utilisateurs"]);
+  assert.deepEqual(gestionnaireNav.find((entry) => entry.id === "activite").pages.map(({ id }) => id), ["services", "ventes", "journees"]);
+
+  const controleurNav = navForRole("CONTROLEUR");
+  assert.deepEqual(controleurNav.map(({ id }) => id), ["dashboard", "activite"]);
+  assert.deepEqual(controleurNav.find((entry) => entry.id === "activite").pages.map(({ id }) => id), ["ventes", "journees"]);
+
+  assert.deepEqual(navForRole("RECEVEUR"), []);
 });
 
 test("traduit les erreurs de l'API en français", () => {
