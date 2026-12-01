@@ -135,13 +135,14 @@ test("synchronisation, isolation tenant, annulation et rapports", { skip: !integ
     assert.equal(configResponse.status, 200);
     assert.equal((await configResponse.json()).tarif.montantGnf, 2000);
     const now = new Date();
+    const jour = now.toISOString().slice(0, 10).replace(/-/g, "");
+    // Format imposé : {codeBus}-{AAAAMMJJ}-{compteur sur 4 chiffres} ; plus de repères de montée/
+    // descente (vente par boutons de prix, voir services/sales.js).
     const salePayload = (ticketSuffix) => ({
       clientVenteId: randomUUID(),
-      numeroTicket: `${device.prefixeTicket}-${ticketSuffix}`,
+      numeroTicket: `${bus.code}-${jour}-${ticketSuffix.padStart(4, "0")}`,
       serviceId: service.id,
       appareilId: device.id,
-      monteeRepereId: line.reperes.find((stop) => stop.position === 0).id,
-      destinationRepereId: line.reperes.find((stop) => stop.position === 3).id,
       troncons: 3,
       prixUnitaireGnf: 2000,
       montantGnf: 6000,

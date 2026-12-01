@@ -44,3 +44,40 @@ export function calculateFare({ stops, boardingStopId, destinationStopId, direct
 
   return { segments, unitFareGnf, amountGnf };
 }
+
+/**
+ * Calcule le prix d'un ticket à partir du nombre de tronçons choisi directement sur un bouton de
+ * prix (écran de vente receveur), sans sélection d'arrêts. Le tarif unitaire vient toujours du
+ * tarif enregistré du transporteur (jamais codé en dur), comme pour calculateFare ci-dessus.
+ */
+export function calculateFareByTroncons({ troncons, unitFareGnf, maxTroncons }) {
+  if (!Number.isSafeInteger(unitFareGnf) || unitFareGnf <= 0) {
+    throw new TypeError("Le tarif par tronçon doit être un entier positif.");
+  }
+  if (!Number.isSafeInteger(maxTroncons) || maxTroncons <= 0) {
+    throw new TypeError("Le nombre maximal de tronçons doit être un entier positif.");
+  }
+  if (!Number.isSafeInteger(troncons) || troncons <= 0 || troncons > maxTroncons) {
+    throw new RangeError(`Le nombre de tronçons doit être un entier entre 1 et ${maxTroncons}.`);
+  }
+
+  const amountGnf = troncons * unitFareGnf;
+  if (!Number.isSafeInteger(amountGnf)) {
+    throw new RangeError("Le montant calculé dépasse la valeur prise en charge.");
+  }
+
+  return { segments: troncons, unitFareGnf, amountGnf };
+}
+
+/**
+ * Construit la liste des boutons de prix affichés sur l'écran de vente : un bouton par nombre de
+ * tronçons de 1 à maxTroncons, avec son montant. Fonction pure partagée pour que l'écran receveur
+ * et les tests utilisent exactement le même calcul.
+ */
+export function buildPriceButtons({ unitFareGnf, maxTroncons }) {
+  const buttons = [];
+  for (let troncons = 1; troncons <= maxTroncons; troncons += 1) {
+    buttons.push(calculateFareByTroncons({ troncons, unitFareGnf, maxTroncons }));
+  }
+  return buttons;
+}

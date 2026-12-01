@@ -148,9 +148,27 @@ export const openApiDocument = {
     },
     "/services/{id}": {
       patch: {
-        summary: "Terminer un service",
+        summary: "Terminer un service (arrêt administratif, sans comptage de caisse)",
         parameters: [idParam("id", "Identifiant du service")],
         responses: { 200: { description: "Modifié" }, 409: errorResponse("Service déjà terminé") },
+      },
+    },
+    "/services/{id}/compte-cloture": {
+      get: {
+        summary: "Compte de clôture d'un trajet (tickets par prix, total attendu) — lecture seule, recalculé à chaque appel",
+        parameters: [idParam("id", "Identifiant du service")],
+        responses: { 200: { description: "Compte" }, 404: errorResponse("Service introuvable") },
+      },
+    },
+    "/services/{id}/cloture": {
+      post: {
+        summary: "Clôturer un trajet avec comptage des espèces (fige le total attendu, l'écart ; bloque toute vente ultérieure)",
+        parameters: [idParam("id", "Identifiant du service")],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { type: "object", required: ["especesCompteesGnf"], properties: { especesCompteesGnf: { type: "integer", minimum: 0 } } } } },
+        },
+        responses: { 200: { description: "Trajet clôturé" }, 409: errorResponse("Trajet déjà clôturé ou terminé") },
       },
     },
     "/config-service": {
@@ -193,6 +211,32 @@ export const openApiDocument = {
       get: {
         summary: "Rapport agrégé sur une période (ventes par jour/bus/ligne/receveur, écarts de versement, services actifs)",
         responses: { 200: { description: "Rapport" } },
+      },
+    },
+    "/journees/etat": {
+      get: {
+        summary: "Dit si le receveur authentifié peut clôturer sa journée maintenant, et laquelle (réservé au rôle RECEVEUR)",
+        responses: { 200: { description: "État (peutCloturer, raison, dateJour, trajetsEligibles)" } },
+      },
+    },
+    "/journees/cloture": {
+      post: {
+        summary: "Clôturer la journée : fige un rapport journalier à partir des trajets déjà clôturés, non reportés, du jour le plus ancien en attente (réservé au rôle RECEVEUR)",
+        responses: {
+          201: { description: "Rapport journalier créé" },
+          409: errorResponse("Un trajet est ouvert, ou aucun trajet clôturé en attente, ou journée déjà clôturée"),
+          422: errorResponse("Anomalie : une vente d'un trajet déjà clôturé a été annulée depuis"),
+        },
+      },
+    },
+    "/journees": {
+      get: { summary: "Liste des rapports journaliers (filtrable par bus/receveur, paginée)", responses: { 200: { description: "Page de rapports" } } },
+    },
+    "/journees/{id}": {
+      get: {
+        summary: "Détail figé d'un rapport journalier (totaux et détail par trajet)",
+        parameters: [idParam("id", "Identifiant du rapport journalier")],
+        responses: { 200: { description: "Rapport" }, 404: errorResponse("Introuvable") },
       },
     },
   },

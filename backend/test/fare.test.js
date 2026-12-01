@@ -1,7 +1,7 @@
 // Les tests du module pur couvrent les calculs des deux sens et les erreurs métier sans base de données.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateFare } from "../../shared/fare.js";
+import { buildPriceButtons, calculateFare, calculateFareByTroncons } from "../../shared/fare.js";
 
 const stops = [
   { id: "km36", nom: "Km 36", position: 0 },
@@ -92,4 +92,28 @@ test("applique le tarif en vigueur fourni au calcul sans modifier les règles de
   });
   assert.equal(oldFare.amountGnf, 2000);
   assert.equal(newFare.amountGnf, 2500);
+});
+
+test("calculateFareByTroncons multiplie le tarif unitaire par le nombre de tronçons choisi", () => {
+  assert.deepEqual(
+    calculateFareByTroncons({ troncons: 3, unitFareGnf: 2000, maxTroncons: 6 }),
+    { segments: 3, unitFareGnf: 2000, amountGnf: 6000 },
+  );
+});
+
+test("calculateFareByTroncons refuse un nombre de tronçons hors de la plage des boutons", () => {
+  assert.throws(
+    () => calculateFareByTroncons({ troncons: 7, unitFareGnf: 2000, maxTroncons: 6 }),
+    /entre 1 et 6/,
+  );
+  assert.throws(
+    () => calculateFareByTroncons({ troncons: 0, unitFareGnf: 2000, maxTroncons: 6 }),
+    /entre 1 et 6/,
+  );
+});
+
+test("buildPriceButtons produit un bouton par tronçon, cohérent avec le tarif enregistré", () => {
+  const buttons = buildPriceButtons({ unitFareGnf: 2000, maxTroncons: 6 });
+  assert.equal(buttons.length, 6);
+  assert.deepEqual(buttons.map((button) => button.amountGnf), [2000, 4000, 6000, 8000, 10000, 12000]);
 });

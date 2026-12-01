@@ -37,6 +37,20 @@ Les champs principaux sont `code`, `nom`, `versementAttenduGnf` pour un bus; `no
 
 Les ressources sont toujours filtrées par le `transporteurId` du jeton. Un identifiant de transporteur fourni par un client ne peut pas changer le tenant courant. Les receveurs ne consultent que leurs services et leurs ventes.
 
+## Clôture de trajet et de journée
+
+| Méthode | Route | Rôles |
+|---|---|---|
+| `GET` | `/services/:id/compte-cloture` | Transporteur, gestionnaire, receveur pour son service |
+| `POST` | `/services/:id/cloture` | Transporteur, gestionnaire, receveur pour son service |
+| `GET` | `/journees/etat` | Receveur authentifié |
+| `POST` | `/journees/cloture` | Receveur authentifié |
+| `GET` | `/journees`, `/journees/:id` | Transporteur, gestionnaire, contrôleur, receveur (ses rapports) |
+
+`GET /services/:id/compte-cloture` recalcule, à chaque appel et sans rien enregistrer, le détail des tickets par prix (`[{ montantGnf, tickets, sousTotalGnf }]`) et le total attendu d'un trajet `OUVERT`, à partir des seules ventes actives (non annulées). `POST /services/:id/cloture` prend `{ especesCompteesGnf }` (entier ≥ 0), recalcule à nouveau ce total côté serveur (jamais celui envoyé par le client), fige `totalAttenduGnf`, `especesCompteesGnf` et `ecartGnf` sur le service et bascule son statut à `CLOTURE` dans une seule transaction. Un trajet `CLOTURE` ou `TERMINE` ne reçoit plus aucune vente (`422 TRAJET_CLOTURE` sur `/sync/ventes`) et n'est jamais réouvert. Un second appel à `/cloture` renvoie `409 TRAJET_DEJA_CLOTURE` sans rien modifier — le client le traite comme une confirmation idempotente plutôt que comme une erreur (utile après une coupure réseau juste après une clôture déjà réussie côté serveur).
+
+Une « journée » est la date locale Africa/Conakry (UTC+0 toute l'année) de l'heure de **début** de chaque trajet. `GET /journees/etat` indique si le receveur authentifié peut clôturer sa journée maintenant : il faut qu'aucun de ses trajets ne soit `OUVERT`, et qu'au moins un trajet `CLOTURE` ne soit pas encore rattaché à un rapport; en cas de plusieurs jours en attente (retard hors ligne), c'est le plus ancien qui est proposé. `POST /journees/cloture` (sans corps) fige alors un `RapportJournalier` pour ce jour : totaux de la journée, détail figé par trajet (y compris son propre `ticketsParPrix`), à partir des trajets `CLOTURE` concernés — jamais recalculé ensuite, y compris si une vente de ces trajets est annulée après coup. Ce dernier cas (annulation après clôture du trajet) est justement détecté avant de figer le rapport : le total recalculé en direct est comparé au total figé à la clôture du trajet, et toute différence bloque la clôture de journée (`422 ANOMALIE_RAPPORT`, avec une entrée `RAPPORT_ANOMALIE` au journal d'audit) plutôt que de produire un rapport incohérent. `GET /journees` et `GET /journees/:id` ne font que lire ces instantanés déjà figés.
+
 ## Ventes, rapports et exports
 
 | Méthode | Route | Rôles |

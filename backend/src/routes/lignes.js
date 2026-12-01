@@ -28,13 +28,23 @@ const lineSchema = z.object({
   }
 });
 
-router.get("/lignes", authenticate, authorize("lignes"), async (request, response) => {
+router.get("/lignes", authenticate, authorize("lignesLecture"), async (request, response) => {
   response.json({
-    lignes: await prisma.ligne.findMany({
-      where: { transporteurId: tenantId(request) },
+    lignes: (await prisma.ligne.findMany({
+      where: { transporteurId: tenantId(request), ...(request.user.role === "RECEVEUR" ? { actif: true } : {}) },
       include: { reperes: { orderBy: { position: "asc" } } },
       orderBy: { nom: "asc" },
-    }),
+    })).map((ligne) => ({
+      ...ligne,
+      // Les deux termini possibles (début/fin de ligne), pour l'écran « ouvrir un trajet » du
+      // receveur : il choisit un terminus, le sens (ALLER/RETOUR) en découle automatiquement.
+      termini: ligne.reperes.length >= 2
+        ? [
+          { sens: "ALLER", nom: ligne.reperes.at(-1).nom },
+          { sens: "RETOUR", nom: ligne.reperes[0].nom },
+        ]
+        : [],
+    })),
   });
 });
 router.post("/lignes", authenticate, authorize("lignes"), async (request, response) => {

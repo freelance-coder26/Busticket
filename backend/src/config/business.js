@@ -10,6 +10,9 @@ function configuredInteger(name, fallback, minimum = 1) {
 export const DEFAULT_FARE_GNF = configuredInteger("DEFAULT_FARE_GNF", 2000);
 export const OFFLINE_SESSION_MAX_DAYS = configuredInteger("OFFLINE_SESSION_MAX_DAYS", 7);
 export const CLOCK_SKEW_WARNING_MS = configuredInteger("CLOCK_SKEW_WARNING_MS", 5 * 60 * 1000, 0);
+// Nombre de boutons de prix affichés sur l'écran de vente du receveur (1 à N tronçons). Un paramètre,
+// jamais une valeur codée en dur dans l'interface : chaque bouton = n tronçons × tarif unitaire du service.
+export const MAX_TRONCONS_BOUTONS = configuredInteger("MAX_TRONCONS_BOUTONS", 6);
 export const ACCESS_TOKEN_TTL = process.env.ACCESS_TOKEN_TTL ?? "15m";
 export const REFRESH_TOKEN_TTL_DAYS = configuredInteger("REFRESH_TOKEN_TTL_DAYS", 30);
 export const SERVICE_SILENT_THRESHOLD_MINUTES = configuredInteger("SERVICE_SILENT_THRESHOLD_MINUTES", 90);
@@ -19,6 +22,9 @@ export const PERMISSIONS = Object.freeze({
   transporteurs: ["ADMIN_PLATEFORME"],
   bus: ["TRANSPORTEUR", "GESTIONNAIRE"],
   lignes: ["TRANSPORTEUR", "GESTIONNAIRE"],
+  // Lecture seule : le receveur doit pouvoir lister les lignes et leurs repères pour choisir un
+  // terminus à l'ouverture d'un trajet, sans avoir le droit de créer/modifier des lignes.
+  lignesLecture: ["TRANSPORTEUR", "GESTIONNAIRE", "RECEVEUR"],
   tarifs: ["TRANSPORTEUR"],
   utilisateurs: ["TRANSPORTEUR", "GESTIONNAIRE"],
   appareils: ["TRANSPORTEUR"],
@@ -26,5 +32,9 @@ export const PERMISSIONS = Object.freeze({
   ventesLecture: ["TRANSPORTEUR", "GESTIONNAIRE", "RECEVEUR", "CONTROLEUR"],
   ventesAnnulation: ["TRANSPORTEUR"],
   rapports: ["TRANSPORTEUR", "CONTROLEUR"],
+  // Lecture : le receveur ne voit que ses propres rapports journaliers (filtré par receveurId dans la
+  // route), le transporteur/gestionnaire/contrôleur voient ceux de leur transporteur. La clôture de
+  // journée elle-même reste réservée au rôle RECEVEUR (vérifié dans la route, pas ici).
+  journees: ["TRANSPORTEUR", "GESTIONNAIRE", "RECEVEUR", "CONTROLEUR"],
   audit: ["TRANSPORTEUR"],
 });

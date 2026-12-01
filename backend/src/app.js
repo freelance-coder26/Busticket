@@ -14,6 +14,7 @@ import serviceRoutes from "./routes/services.js";
 import journalAuditRoutes from "./routes/journal-audit.js";
 import salesRoutes from "./routes/sales.js";
 import reportRoutes from "./routes/reports.js";
+import journeeRoutes from "./routes/journees.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { requestId } from "./middleware/request-id.js";
 import { prisma } from "./db.js";
@@ -80,6 +81,7 @@ for (const prefix of API_PREFIXES) {
   app.use(prefix, journalAuditRoutes);
   app.use(prefix, salesRoutes);
   app.use(prefix, reportRoutes);
+  app.use(prefix, journeeRoutes);
 }
 
 app.use((_request, response) => response.status(404).json({ erreur: "Route introuvable.", code: "ROUTE_INTROUVABLE" }));

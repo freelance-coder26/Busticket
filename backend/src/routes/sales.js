@@ -18,12 +18,14 @@ const saleInputSchema = z.object({
   numeroTicket: z.string().trim().min(2).max(80),
   serviceId: idSchema,
   appareilId: idSchema,
-  monteeRepereId: idSchema,
-  destinationRepereId: idSchema,
+  // Boutons de prix : plus de sélection d'arrêts, le tronçon est choisi directement.
   troncons: z.number().int().positive(),
   prixUnitaireGnf: z.number().int().positive(),
   montantGnf: z.number().int().positive(),
   vendueAtClient: z.coerce.date(),
+  // Compteur de réimpression (mention DUPLICATA) : facultatif, informatif, jamais utilisé pour la
+  // validation du montant ni pour l'unicité du ticket.
+  duplicataCount: z.number().int().min(0).max(999).optional(),
 }).strict();
 const syncSchema = z.object({ ventes: z.array(z.unknown()).min(1).max(100) }).strict();
 const cancelSchema = z.object({ motif: z.string().trim().min(3, "Le motif est obligatoire.").max(500) }).strict();
@@ -60,28 +62,32 @@ router.post("/sync/ventes", authenticate, async (request, response) => {
             receveurId: true,
             appareilId: true,
             serviceId: true,
-            monteeRepereId: true,
-            destinationRepereId: true,
             troncons: true,
             prixUnitaireGnf: true,
             montantGnf: true,
             vendueAtClient: true,
+            duplicataCount: true,
           },
         });
         if (duplicate) {
-          results.push(matchesSale(duplicate, request.user, parsed.data)
-            ? {
+          if (matchesSale(duplicate, request.user, parsed.data)) {
+            if (typeof parsed.data.duplicataCount === "number" && parsed.data.duplicataCount > duplicate.duplicataCount) {
+              await prisma.vente.update({ where: { id: duplicate.id }, data: { duplicataCount: parsed.data.duplicataCount } });
+            }
+            results.push({
               clientVenteId: parsed.data.clientVenteId,
               statut: "DEJA_RECUE",
               venteId: duplicate.id,
               numeroTicket: duplicate.numeroTicket,
-            }
-            : {
+            });
+          } else {
+            results.push({
               clientVenteId: parsed.data.clientVenteId,
               statut: "REFUSEE",
               code: "UUID_CLIENT_CONFLIT",
               raison: "Cet identifiant client est déjà associé à une autre vente.",
             });
+          }
           continue;
         }
         results.push({

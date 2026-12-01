@@ -12,6 +12,24 @@ import { tenantId } from "./shared.js";
 
 const router = Router();
 
+// Un bus n'est exploité que par un seul receveur actif à la fois (même règle que l'attribution
+// appareil ↔ receveur dans appareils.js), pour qu'un seul trajet puisse jamais s'ouvrir sur ce bus.
+async function assertBusAvailable(tenant, busId, excludeUserId) {
+  const conflict = await prisma.utilisateur.findFirst({
+    where: {
+      transporteurId: tenant,
+      busId,
+      role: "RECEVEUR",
+      actif: true,
+      ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
+    },
+    select: { nom: true },
+  });
+  if (conflict) {
+    throw new HttpError(409, `Ce bus est déjà attribué au receveur « ${conflict.nom} ».`, "BUS_DEJA_ATTRIBUE");
+  }
+}
+
 router.get("/utilisateurs", authenticate, authorize("utilisateurs"), async (request, response) => {
   response.json({
     utilisateurs: await prisma.utilisateur.findMany({
@@ -19,7 +37,10 @@ router.get("/utilisateurs", authenticate, authorize("utilisateurs"), async (requ
         transporteurId: tenantId(request),
         ...(request.user.role === "GESTIONNAIRE" ? { role: "RECEVEUR" } : {}),
       },
-      select: { id: true, login: true, telephone: true, nom: true, role: true, actif: true, createdAt: true },
+      select: {
+        id: true, login: true, telephone: true, nom: true, role: true, actif: true, createdAt: true,
+        busId: true, busAttribue: { select: { id: true, code: true, nom: true } },
+      },
       orderBy: { nom: "asc" },
     }),
   });
@@ -31,20 +52,31 @@ router.post("/utilisateurs", authenticate, authorize("utilisateurs"), async (req
     nom: nomSchema,
     motDePasse: z.string().min(12).max(200),
     role: z.enum(["GESTIONNAIRE", "RECEVEUR", "CONTROLEUR"]),
+    busId: idSchema.nullable().optional(),
   }).strict(), request.body);
   if (request.user.role === "GESTIONNAIRE" && input.role !== "RECEVEUR") {
     throw new HttpError(403, "Un gestionnaire ne peut créer que des comptes receveur.", "DROITS_INSUFFISANTS");
   }
-  const { motDePasse, ...userData } = input;
+  if (input.busId && input.role !== "RECEVEUR") {
+    throw new HttpError(400, "Seul un compte receveur peut recevoir un bus attribué.", "BUS_ATTRIBUTION_INVALIDE");
+  }
+  const { motDePasse, busId, ...userData } = input;
   const tenant = tenantId(request);
+  if (busId) {
+    if (!(await prisma.bus.findFirst({ where: { id: busId, transporteurId: tenant, actif: true } }))) {
+      throw new HttpError(400, "Le bus attribué est introuvable ou inactif.", "BUS_INVALIDE");
+    }
+    await assertBusAvailable(tenant, busId);
+  }
   const created = await prisma.$transaction(async (transaction) => {
     const user = await transaction.utilisateur.create({
       data: {
         ...userData,
+        busId: busId ?? null,
         transporteurId: tenant,
         motDePasseHash: await bcrypt.hash(motDePasse, 12),
       },
-      select: { id: true, login: true, telephone: true, nom: true, role: true, actif: true, createdAt: true },
+      select: { id: true, login: true, telephone: true, nom: true, role: true, actif: true, createdAt: true, busId: true },
     });
     await writeAudit(transaction, {
       transporteurId: tenant,
@@ -65,25 +97,36 @@ router.patch("/utilisateurs/:id", authenticate, authorize("utilisateurs"), async
     telephone: z.string().trim().max(40).nullable().optional(),
     actif: z.boolean().optional(),
     motDePasse: z.string().min(12).max(200).optional(),
+    busId: idSchema.nullable().optional(),
   }).strict().refine((value) => Object.keys(value).length > 0), request.body);
   const tenant = tenantId(request);
+  if (input.busId) {
+    if (!(await prisma.bus.findFirst({ where: { id: input.busId, transporteurId: tenant, actif: true } }))) {
+      throw new HttpError(400, "Le bus attribué est introuvable ou inactif.", "BUS_INVALIDE");
+    }
+    await assertBusAvailable(tenant, input.busId, id);
+  }
   const user = await prisma.$transaction(async (transaction) => {
     const before = await transaction.utilisateur.findFirst({
       where: { id, transporteurId: tenant },
-      select: { id: true, login: true, telephone: true, nom: true, role: true, actif: true },
+      select: { id: true, login: true, telephone: true, nom: true, role: true, actif: true, busId: true },
     });
     if (!before) throw new HttpError(404, "Utilisateur introuvable.", "UTILISATEUR_INTROUVABLE");
-    const { motDePasse, ...fields } = input;
+    const { motDePasse, busId, ...fields } = input;
     if (request.user.role === "GESTIONNAIRE" && before.role !== "RECEVEUR") {
       throw new HttpError(403, "Un gestionnaire ne peut modifier que les comptes receveur.", "DROITS_INSUFFISANTS");
+    }
+    if (busId !== undefined && busId !== null && before.role !== "RECEVEUR") {
+      throw new HttpError(400, "Seul un compte receveur peut recevoir un bus attribué.", "BUS_ATTRIBUTION_INVALIDE");
     }
     const updated = await transaction.utilisateur.update({
       where: { id },
       data: {
         ...fields,
+        ...(busId !== undefined ? { busId } : {}),
         ...(motDePasse ? { motDePasseHash: await bcrypt.hash(motDePasse, 12) } : {}),
       },
-      select: { id: true, login: true, telephone: true, nom: true, role: true, actif: true },
+      select: { id: true, login: true, telephone: true, nom: true, role: true, actif: true, busId: true },
     });
     await writeAudit(transaction, {
       transporteurId: tenant,

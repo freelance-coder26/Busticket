@@ -112,6 +112,39 @@ test("routes CRUD de resources.js : permissions, validations et contraintes", { 
     });
     assert.equal(conflictingDevice.status, 409);
     assert.equal((await conflictingDevice.json()).code, "RECEVEUR_DEJA_ATTRIBUE");
+
+    // GET /lignes expose les deux termini possibles (début/fin), pour l'écran « ouvrir un trajet ».
+    const linesList = await request("/lignes", ownerToken);
+    const lineWithTermini = (await linesList.json()).lignes.find((candidate) => candidate.id === line.id);
+    assert.deepEqual(lineWithTermini.termini, [{ sens: "ALLER", nom: "Arrivée" }, { sens: "RETOUR", nom: "Départ" }]);
+
+    // Un receveur sans bus attribué ne peut pas ouvrir de trajet : le bus n'est jamais choisi par lui.
+    const receiverBToken = await login(receiverB);
+    const noBusAttributed = await request("/services", receiverBToken, "POST", { ligneId: line.id, sens: "ALLER" });
+    assert.equal(noBusAttributed.status, 422);
+    assert.equal((await noBusAttributed.json()).code, "BUS_NON_ATTRIBUE");
+
+    // Un second bus, distinct de celui déjà utilisé par le trajet ouvert de receiverA (cf. serviceResponse).
+    const secondBusResponse = await request("/bus", ownerToken, "POST", { code: `B2-${suffix}`, nom: "Bus de test 2" });
+    assert.equal(secondBusResponse.status, 201);
+    const secondBus = (await secondBusResponse.json()).bus;
+
+    // Un bus ne peut être attribué qu'à un seul receveur actif à la fois (même règle que les appareils).
+    const attributeBus = await request(`/utilisateurs/${receiverB.id}`, ownerToken, "PATCH", { busId: secondBus.id });
+    assert.equal(attributeBus.status, 200);
+    const secondReceiverSameBus = await request(`/utilisateurs/${receiverA.id}`, ownerToken, "PATCH", { busId: secondBus.id });
+    assert.equal(secondReceiverSameBus.status, 409);
+    assert.equal((await secondReceiverSameBus.json()).code, "BUS_DEJA_ATTRIBUE");
+
+    // Avec son bus attribué, le receveur ouvre un trajet avec seulement ligne + terminus (sens).
+    const openedByReceiver = await request("/services", receiverBToken, "POST", { ligneId: line.id, sens: "RETOUR" });
+    assert.equal(openedByReceiver.status, 201);
+    assert.equal((await openedByReceiver.json()).service.busId, secondBus.id);
+
+    // Un deuxième trajet ne peut pas s'ouvrir sur le même bus/receveur tant que le premier est ouvert.
+    const secondOpenSameReceiver = await request("/services", receiverBToken, "POST", { ligneId: line.id, sens: "ALLER" });
+    assert.equal(secondOpenSameReceiver.status, 409);
+    assert.equal((await secondOpenSameReceiver.json()).code, "TRAJET_DEJA_OUVERT");
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     await prisma.$transaction([

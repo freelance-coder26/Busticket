@@ -23,66 +23,82 @@ enum Direction {
 
 enum ServiceStatus {
   OUVERT
+  // TERMINE reste l'arrêt administratif existant (bouton « Terminer » côté transporteur/gestionnaire,
+  // sans comptage de caisse) : conservé à l'identique pour ne rien casser côté admin.
   TERMINE
+  // CLOTURE = clôture du trajet par le receveur avec comptage des espèces (voir Service.totalAttenduGnf
+  // et suivants). C'est le seul statut de fin produit par l'écran de vente du receveur.
+  CLOTURE
 }
 
 model Transporteur {
-  id            String              @id @default(uuid()) @db.Uuid
-  nom           String
-  actif         Boolean             @default(true)
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
-  utilisateurs  Utilisateur[]
-  bus           Bus[]
-  lignes        Ligne[]
-  reperes       Repere[]
-  tarifs        TarifTransporteur[]
-  appareils     Appareil[]
-  services      Service[]
-  ventes        Vente[]
-  annulations   Annulation[]
-  journalAudit  JournalAudit[]
-  jetonsRefresh JetonRefresh[]
+  id                  String              @id @default(uuid()) @db.Uuid
+  nom                 String
+  actif               Boolean             @default(true)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  utilisateurs        Utilisateur[]
+  bus                 Bus[]
+  lignes              Ligne[]
+  reperes             Repere[]
+  tarifs              TarifTransporteur[]
+  appareils           Appareil[]
+  services            Service[]
+  ventes              Vente[]
+  annulations         Annulation[]
+  journalAudit        JournalAudit[]
+  jetonsRefresh       JetonRefresh[]
+  rapportsJournaliers RapportJournalier[]
 
   @@index([actif])
 }
 
 model Utilisateur {
-  id                 String              @id @default(uuid()) @db.Uuid
-  transporteurId     String?             @db.Uuid
-  login              String
-  telephone          String?
-  nom                String
-  motDePasseHash     String
-  role               Role
-  actif              Boolean             @default(true)
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
-  transporteur       Transporteur?       @relation(fields: [transporteurId], references: [id], onDelete: Restrict)
-  services           Service[]           @relation("ReceveurService")
-  ventes             Vente[]             @relation("ReceveurVente")
-  annulations        Annulation[]        @relation("AuteurAnnulation")
-  audits             JournalAudit[]      @relation("AuteurAudit")
-  jetonsRefresh      JetonRefresh[]
-  appareilsAttribues Appareil[]          @relation("ReceveurAppareil")
-  tarifsCrees        TarifTransporteur[] @relation("AuteurTarif")
+  id                          String              @id @default(uuid()) @db.Uuid
+  transporteurId              String?             @db.Uuid
+  login                       String
+  telephone                   String?
+  nom                         String
+  motDePasseHash              String
+  role                        Role
+  actif                       Boolean             @default(true)
+  // Un receveur n'exploite toujours qu'un seul bus physique ; cette attribution fixe (faite par le
+  // transporteur) permet à l'écran receveur de n'ouvrir un trajet qu'avec ligne + terminus, sans
+  // demander le bus à chaque fois. Nullable : un compte nouvellement créé n'a pas encore de bus.
+  busId                       String?             @db.Uuid
+  createdAt                   DateTime            @default(now())
+  updatedAt                   DateTime            @updatedAt
+  transporteur                Transporteur?       @relation(fields: [transporteurId], references: [id], onDelete: Restrict)
+  busAttribue                 Bus?                @relation("ReceveurBus", fields: [busId], references: [id], onDelete: SetNull)
+  services                    Service[]           @relation("ReceveurService")
+  ventes                      Vente[]             @relation("ReceveurVente")
+  annulations                 Annulation[]        @relation("AuteurAnnulation")
+  audits                      JournalAudit[]      @relation("AuteurAudit")
+  jetonsRefresh               JetonRefresh[]
+  appareilsAttribues          Appareil[]          @relation("ReceveurAppareil")
+  tarifsCrees                 TarifTransporteur[] @relation("AuteurTarif")
+  rapportsJournaliers         RapportJournalier[] @relation("ReceveurRapportJournalier")
+  rapportsJournaliersClotures RapportJournalier[] @relation("AuteurRapportJournalier")
 
   @@unique([login])
   @@index([transporteurId, role, actif])
   @@index([telephone])
+  @@index([transporteurId, busId])
 }
 
 model Bus {
-  id                  String       @id @default(uuid()) @db.Uuid
-  transporteurId      String       @db.Uuid
+  id                  String              @id @default(uuid()) @db.Uuid
+  transporteurId      String              @db.Uuid
   code                String
   nom                 String
-  actif               Boolean      @default(true)
+  actif               Boolean             @default(true)
   versementAttenduGnf Int?
-  createdAt           DateTime     @default(now())
-  updatedAt           DateTime     @updatedAt
-  transporteur        Transporteur @relation(fields: [transporteurId], references: [id], onDelete: Restrict)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  transporteur        Transporteur        @relation(fields: [transporteurId], references: [id], onDelete: Restrict)
   services            Service[]
+  receveursAttribues  Utilisateur[]       @relation("ReceveurBus")
+  rapportsJournaliers RapportJournalier[]
 
   @@unique([transporteurId, code])
   @@index([transporteurId, actif])
@@ -152,33 +168,81 @@ model Appareil {
 }
 
 model Service {
-  id                       String        @id @default(uuid()) @db.Uuid
-  transporteurId           String        @db.Uuid
-  receveurId               String        @db.Uuid
-  busId                    String        @db.Uuid
-  ligneId                  String        @db.Uuid
-  appareilId               String?       @db.Uuid
+  id                       String             @id @default(uuid()) @db.Uuid
+  transporteurId           String             @db.Uuid
+  receveurId               String             @db.Uuid
+  busId                    String             @db.Uuid
+  ligneId                  String             @db.Uuid
+  appareilId               String?            @db.Uuid
   sens                     Direction
   ligneNomSnapshot         String
   busCodeSnapshot          String
   reperesSnapshot          Json
   tarifUnitaireGnfSnapshot Int?
-  statut                   ServiceStatus @default(OUVERT)
-  debutAt                  DateTime      @default(now())
+  statut                   ServiceStatus      @default(OUVERT)
+  debutAt                  DateTime           @default(now())
   finAt                    DateTime?
-  createdAt                DateTime      @default(now())
-  updatedAt                DateTime      @updatedAt
-  transporteur             Transporteur  @relation(fields: [transporteurId], references: [id], onDelete: Restrict)
-  receveur                 Utilisateur   @relation("ReceveurService", fields: [receveurId], references: [id], onDelete: Restrict)
-  bus                      Bus           @relation(fields: [busId], references: [id], onDelete: Restrict)
-  ligne                    Ligne         @relation(fields: [ligneId], references: [id], onDelete: Restrict)
-  appareil                 Appareil?     @relation(fields: [appareilId], references: [id], onDelete: SetNull)
+  // Champs remplis uniquement à la clôture par le receveur (statut CLOTURE) : figés une fois posés,
+  // jamais recalculés après coup, pour que le compte de caisse reste celui vu par le receveur au
+  // moment de la clôture même si une vente de ce trajet est annulée plus tard par le transporteur.
+  totalAttenduGnf          Int?
+  especesCompteesGnf       Int?
+  ecartGnf                 Int?
+  // Une fois inclus dans un rapport journalier figé, un trajet ne peut plus être compté dans un
+  // second rapport (voir RapportJournalier et services/journees.js).
+  rapportJournalierId      String?            @db.Uuid
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+  transporteur             Transporteur       @relation(fields: [transporteurId], references: [id], onDelete: Restrict)
+  receveur                 Utilisateur        @relation("ReceveurService", fields: [receveurId], references: [id], onDelete: Restrict)
+  bus                      Bus                @relation(fields: [busId], references: [id], onDelete: Restrict)
+  ligne                    Ligne              @relation(fields: [ligneId], references: [id], onDelete: Restrict)
+  appareil                 Appareil?          @relation(fields: [appareilId], references: [id], onDelete: SetNull)
   ventes                   Vente[]
+  rapportJournalier        RapportJournalier? @relation(fields: [rapportJournalierId], references: [id], onDelete: SetNull)
 
   @@index([transporteurId, debutAt])
   @@index([transporteurId, receveurId, statut])
   @@index([transporteurId, busId])
   @@index([transporteurId, ligneId])
+  @@index([rapportJournalierId])
+}
+
+// Instantané figé d'une journée (date locale Africa/Conakry) pour un receveur : généré une seule fois
+// à la clôture de journée, à partir des trajets déjà CLOTURE de ce jour-là, puis jamais recalculé ni
+// modifié. Les montants viennent exclusivement des tickets enregistrés (jamais d'une saisie libre).
+model RapportJournalier {
+  id                      String       @id @default(uuid()) @db.Uuid
+  transporteurId          String       @db.Uuid
+  receveurId              String       @db.Uuid
+  busId                   String       @db.Uuid
+  // Date locale Africa/Conakry au format AAAA-MM-JJ (Africa/Conakry = UTC+0 toute l'année, voir
+  // backend/src/utils/jour-conakry.js) : la clé métier d'une « journée ».
+  dateJour                String
+  receveurNomSnapshot     String
+  busCodeSnapshot         String
+  nombreTrajets           Int
+  totalTickets            Int
+  totalAttenduGnf         Int
+  totalEspecesCompteesGnf Int
+  totalEcartGnf           Int
+  // [{ montantGnf, tickets, sousTotalGnf }] agrégé sur toute la journée.
+  ticketsParPrix          Json
+  // Détail figé par trajet : [{ serviceId, ligneNom, terminus, sens, debutAt, finAt, ticketsParPrix,
+  // totalAttenduGnf, especesCompteesGnf, ecartGnf }]. Dupliqué par rapport aux lignes Service pour que
+  // l'affichage du rapport reste identique même si une vente de ce trajet est annulée après coup.
+  trajets                 Json
+  clotureeAt              DateTime     @default(now())
+  clotureeParId           String       @db.Uuid
+  transporteur            Transporteur @relation(fields: [transporteurId], references: [id], onDelete: Restrict)
+  receveur                Utilisateur  @relation("ReceveurRapportJournalier", fields: [receveurId], references: [id], onDelete: Restrict)
+  clotureePar             Utilisateur  @relation("AuteurRapportJournalier", fields: [clotureeParId], references: [id], onDelete: Restrict)
+  bus                     Bus          @relation(fields: [busId], references: [id], onDelete: Restrict)
+  servicesInclus          Service[]
+
+  @@unique([transporteurId, receveurId, dateJour])
+  @@index([transporteurId, dateJour])
+  @@index([transporteurId, busId])
 }
 
 model Vente {
@@ -189,13 +253,15 @@ model Vente {
   ligneNom            String
   busCode             String
   receveurNom         String
-  monteeNom           String
-  destinationNom      String
+  // Nullables depuis le passage à la vente par boutons de prix (montée/destination ne sont plus
+  // saisies) : conservés pour l'historique des ventes antérieures et un éventuel usage GPS futur.
+  monteeNom           String?
+  destinationNom      String?
   serviceId           String       @db.Uuid
   receveurId          String       @db.Uuid
   appareilId          String       @db.Uuid
-  monteeRepereId      String       @db.Uuid
-  destinationRepereId String       @db.Uuid
+  monteeRepereId      String?      @db.Uuid
+  destinationRepereId String?      @db.Uuid
   sens                Direction
   troncons            Int
   prixUnitaireGnf     Int

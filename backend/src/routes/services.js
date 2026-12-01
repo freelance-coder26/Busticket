@@ -1,16 +1,22 @@
-// Un service est ouvert seulement avec des ressources actives du même transporteur.
+// Un service (= un trajet côté receveur) est ouvert seulement avec des ressources actives du même transporteur.
 import { Router } from "express";
 import { z } from "zod";
-import { DEFAULT_FARE_GNF, OFFLINE_SESSION_MAX_DAYS } from "../config/business.js";
+import { DEFAULT_FARE_GNF, MAX_TRONCONS_BOUTONS, OFFLINE_SESSION_MAX_DAYS } from "../config/business.js";
 import { prisma } from "../db.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
-import { createService } from "../services/services.js";
+import { closeService, compteClotureDuService, createService, terminusDepuisReperes } from "../services/services.js";
 import { HttpError } from "../utils/http-error.js";
 import { idSchema, parseBody } from "../utils/validation.js";
 import { auditedUpdate, tenantId } from "./shared.js";
 
 const router = Router();
+
+// Le terminus affiché (« 36 - Kaloum ») est le dernier repère en ALLER, le premier en RETOUR :
+// aucune colonne dédiée, on le dérive des repères déjà enregistrés pour la ligne.
+function withTerminus(ligne, sens) {
+  return { ...ligne, terminus: terminusDepuisReperes(ligne.reperes, sens) };
+}
 
 router.get("/services", authenticate, authorize("services"), async (request, response) => {
   const tenant = tenantId(request);
@@ -29,18 +35,20 @@ router.get("/services", authenticate, authorize("services"), async (request, res
   response.json({
     services: services.map((service) => ({
       ...service,
-      ligne: {
+      ligne: withTerminus({
         ...service.ligne,
         nom: service.ligneNomSnapshot,
         reperes: service.reperesSnapshot,
-      },
+      }, service.sens),
     })),
   });
 });
 router.post("/services", authenticate, authorize("services"), async (request, response) => {
   const input = parseBody(z.object({
     receveurId: idSchema.optional(),
-    busId: idSchema,
+    // Facultatif : seul un acteur transporteur/gestionnaire peut le fournir, un receveur ouvre un
+    // trajet avec son bus déjà attribué (voir createService).
+    busId: idSchema.optional(),
     ligneId: idSchema,
     appareilId: idSchema.optional(),
     sens: z.enum(["ALLER", "RETOUR"]),
@@ -73,6 +81,25 @@ router.patch("/services/:id", authenticate, authorize("services"), async (reques
   response.json({ service });
 });
 
+// Écran de compte avant clôture : lecture seule, rejouable sans effet de bord (voir services/services.js).
+router.get("/services/:id/compte-cloture", authenticate, authorize("services"), async (request, response) => {
+  const id = parseBody(idSchema, request.params.id);
+  const tenant = tenantId(request);
+  const { service, ticketsParPrix, totalAttenduGnf } = await prisma.$transaction(
+    (transaction) => compteClotureDuService(transaction, request.user, tenant, id),
+  );
+  response.json({ service, ticketsParPrix, totalAttenduGnf });
+});
+
+// Clôture du trajet avec comptage des espèces : une seule transaction, voir services/services.js.
+router.post("/services/:id/cloture", authenticate, authorize("services"), async (request, response) => {
+  const id = parseBody(idSchema, request.params.id);
+  const input = parseBody(z.object({ especesCompteesGnf: z.number().int().min(0) }).strict(), request.body);
+  const tenant = tenantId(request);
+  const result = await prisma.$transaction((transaction) => closeService(transaction, request.user, tenant, id, input));
+  response.json(result);
+});
+
 // La configuration renvoyée est figée pour le service et contient le tarif valide au début de celui-ci.
 router.get("/config-service", authenticate, authorize("services"), async (request, response) => {
   const serviceId = parseBody(idSchema, request.query.serviceId);
@@ -99,18 +126,20 @@ router.get("/config-service", authenticate, authorize("services"), async (reques
   response.json({
     service: {
       ...service,
-      ligne: {
+      ligne: withTerminus({
         ...service.ligne,
         nom: service.ligneNomSnapshot,
         reperes: service.reperesSnapshot,
-      },
+      }, service.sens),
     },
     tarif: {
       montantGnf: service.tarifUnitaireGnfSnapshot ?? tariff?.montantGnf ?? DEFAULT_FARE_GNF,
       dateEffet: tariff?.dateEffet ?? null,
     },
     sessionHorsLigneMaxJours: OFFLINE_SESSION_MAX_DAYS,
-    qrCodeControle: false,
+    // Nombre de boutons de prix (1 à N tronçons) à afficher sur l'écran de vente : un paramètre
+    // serveur, jamais codé en dur côté client.
+    maxTroncons: MAX_TRONCONS_BOUTONS,
   });
 });
 
