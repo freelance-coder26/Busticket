@@ -69,7 +69,7 @@ type Props = {
   salesStatus: string;
   setSalesStatus: (value: string) => void;
   loadSales: (pageNumber: number, from?: string, to?: string) => void;
-  refreshPage: () => void;
+  loadJournees: (pageNumber: number) => void;
   saleDetail: SaleDetail | null;
   setSaleDetail: (sale: SaleDetail | null) => void;
   showSaleDetail: (id: string) => void;
@@ -99,6 +99,37 @@ function getSimulationResult(stops: Stop[], boardingStopId: string, destinationS
     }
     return { result: null, error: "Une erreur inattendue est survenue." };
   }
+}
+
+// Rendu lisible d'un événement d'audit : avant/apres sont des instantanés JSON hétérogènes selon
+// l'entité (Bus, Service, Vente...), donc pas de mise en forme spécifique par type — seuls les champs
+// qui changent réellement entre avant et après sont affichés, plutôt que le JSON complet des deux
+// côtés (illisible pour un transporteur qui n'est pas développeur).
+function formatAuditValue(value: unknown): string {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "boolean") return value ? "Oui" : "Non";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return formatDate(value);
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+function auditDiffRows(avant: unknown, apres: unknown): Array<{ champ: string; avant: string; apres: string }> {
+  const avantChamps = (avant && typeof avant === "object" ? avant : {}) as Record<string, unknown>;
+  const apresChamps = (apres && typeof apres === "object" ? apres : {}) as Record<string, unknown>;
+  const champs = [...new Set([...Object.keys(avantChamps), ...Object.keys(apresChamps)])];
+  return champs
+    .filter((champ) => JSON.stringify(avantChamps[champ]) !== JSON.stringify(apresChamps[champ]))
+    .map((champ) => ({ champ, avant: formatAuditValue(avantChamps[champ]), apres: formatAuditValue(apresChamps[champ]) }));
+}
+
+function AuditDiff({ avant, apres }: { avant: unknown; apres: unknown }) {
+  const rows = auditDiffRows(avant, apres);
+  if (!rows.length) return <>—</>;
+  return (
+    <ul className="audit-diff">
+      {rows.map((row) => <li key={row.champ}><strong>{row.champ}</strong> : {row.avant} → {row.apres}</li>)}
+    </ul>
+  );
 }
 
 function filterBySearch<T>(rows: T[], search: string, toText: (row: T) => string): T[] {
@@ -167,7 +198,7 @@ export default function AdminFeaturePages() {
     simBoarding, setSimBoarding, simDestination, setSimDestination, simDirection, setSimDirection, simFare, setSimFare,
     today, salesFrom, setSalesFrom, salesTo, setSalesTo, salesPage, setSalesPage,
     salesBusId, setSalesBusId, salesLineId, setSalesLineId, salesReceiverId, setSalesReceiverId, salesStatus, setSalesStatus,
-    loadSales, refreshPage, saleDetail, setSaleDetail, showSaleDetail,
+    loadSales, loadJournees, saleDetail, setSaleDetail, showSaleDetail,
     rapportDetail, setRapportDetail, showRapportDetail,
   } = useAdminContext();
 
@@ -409,10 +440,10 @@ export default function AdminFeaturePages() {
           <Panel className="filter-panel">
             <SelectField label="Bus" value={salesBusId} onChange={(event) => setSalesBusId(event.target.value)}><option value="">Tous les bus</option>{((data.availableBuses ?? []) as Bus[]).map((bus) => <option key={bus.id} value={bus.id}>{bus.code}</option>)}</SelectField>
             <SelectField label="Receveur" value={salesReceiverId} onChange={(event) => setSalesReceiverId(event.target.value)}><option value="">Tous les receveurs</option>{((data.availableUsers ?? []) as Account[]).filter((account) => account.role === "RECEVEUR").map((receiver) => <option key={receiver.id} value={receiver.id}>{receiver.nom}</option>)}</SelectField>
-            <Button variant="quiet" onClick={refreshPage}>Appliquer les filtres</Button>
+            <Button variant="quiet" onClick={() => { setSalesPage(1); loadJournees(1); }}>Appliquer les filtres</Button>
           </Panel>
         )}
-        <Panel><PanelTitle title="Journées clôturées" count={rapportRows.length} />
+        <Panel><PanelTitle title="Journées clôturées" count={Number(data.total ?? rapportRows.length)} />
           {rapportRows.length === 0 ? <Empty>Aucune journée clôturée pour ce filtre.</Empty> : <Table><thead><tr><th>JOUR</th><th>BUS / RECEVEUR</th><th>TRAJETS</th><th>TICKETS</th><th>ATTENDU</th><th>COMPTÉ</th><th>ÉCART</th><th /></tr></thead><tbody>{rapportRows.map((rapport) => <tr key={rapport.id}>
             <td><strong>{rapport.dateJour}</strong></td>
             <td>{rapport.busCodeSnapshot}<small className="table-sub">{rapport.receveurNomSnapshot}</small></td>
@@ -423,6 +454,11 @@ export default function AdminFeaturePages() {
             <td><strong className={rapport.totalEcartGnf < 0 ? "negative" : "positive"}>{formatGnf(rapport.totalEcartGnf)}</strong></td>
             <td className="row-actions"><Button variant="quiet" onClick={() => showRapportDetail(rapport.id)}>Détail</Button></td>
           </tr>)}</tbody></Table>}
+          {Number(data.total ?? 0) > 50 && <div className="pagination">
+            <Button variant="quiet" disabled={salesPage <= 1 || loading} onClick={() => { const next = salesPage - 1; setSalesPage(next); loadJournees(next); }}>← Précédent</Button>
+            <span>Page {salesPage} sur {Math.ceil(Number(data.total) / 50)}</span>
+            <Button variant="quiet" disabled={salesPage >= Math.ceil(Number(data.total) / 50) || loading} onClick={() => { const next = salesPage + 1; setSalesPage(next); loadJournees(next); }}>Suivant →</Button>
+          </div>}
         </Panel>
         {rapportDetail && <RapportDetailDialog rapport={rapportDetail} onClose={() => setRapportDetail(null)} />}
       </>
@@ -433,7 +469,7 @@ export default function AdminFeaturePages() {
     const events = (data.evenements ?? []) as AuditEvent[];
     return <><PageHeading eyebrow="CONTRÔLE" title="Journal d’audit" description="Historique en lecture seule des changements et actions sensibles." />
       <Panel><PanelTitle title="Événements récents" count={events.length} />
-        {!events.length ? <Empty>Aucun événement enregistré.</Empty> : <Table><thead><tr><th>DATE</th><th>AUTEUR</th><th>ACTION</th><th>ENTITÉ</th><th>AVANT / APRÈS</th></tr></thead><tbody>{events.map((event) => <tr key={event.id}><td>{formatDate(event.createdAt)}</td><td>{event.acteur?.nom ?? "—"}</td><td><span className="code-pill">{event.action}</span></td><td>{event.entite}</td><td className="audit-values">{JSON.stringify(event.avant ?? {})}<br />→ {JSON.stringify(event.apres ?? {})}</td></tr>)}</tbody></Table>}
+        {!events.length ? <Empty>Aucun événement enregistré.</Empty> : <Table><thead><tr><th>DATE</th><th>AUTEUR</th><th>ACTION</th><th>ENTITÉ</th><th>CHAMPS MODIFIÉS</th></tr></thead><tbody>{events.map((event) => <tr key={event.id}><td>{formatDate(event.createdAt)}</td><td>{event.acteur?.nom ?? "—"}</td><td><span className="code-pill">{event.action}</span></td><td>{event.entite}</td><td className="audit-values"><AuditDiff avant={event.avant} apres={event.apres} /></td></tr>)}</tbody></Table>}
       </Panel>
     </>;
   }

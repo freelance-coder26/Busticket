@@ -109,7 +109,7 @@ export default function AdminApp() {
   // Toujours la dernière version de loadPage (avec les filtres actuels), mais lue par un effet qui ne
   // doit se redéclencher que sur un changement de page/session — jamais à chaque changement de filtre
   // (voir l'effet suivant : appliquer un filtre reste une action explicite de l'utilisateur, via le
-  // bouton « Appliquer les filtres » ou « Actualiser », voir refreshPage exposé au contexte plus bas).
+  // bouton « Appliquer les filtres » ou « Actualiser »).
   const loadPageRef = useRef(loadPage);
   useEffect(() => {
     loadPageRef.current = loadPage;
@@ -547,7 +547,7 @@ export default function AdminApp() {
             salesStatus,
             setSalesStatus,
             loadSales: (pageNumber, overrideFrom, overrideTo) => { void loadPage("ventes", overrideFrom ?? salesFrom, overrideTo ?? salesTo, pageNumber); },
-            refreshPage: () => void loadPage(selectedPage),
+            loadJournees: (pageNumber) => { void loadPage("journees", salesFrom, salesTo, pageNumber); },
             saleDetail,
             setSaleDetail,
             showSaleDetail: (id) => { void showSaleDetail(id); },

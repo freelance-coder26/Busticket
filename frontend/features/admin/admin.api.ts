@@ -110,10 +110,12 @@ export async function loadAdminPage({
   }
 
   if (page === "journees") {
-    const query = new URLSearchParams();
+    // page/limit étaient absents jusqu'ici : la route backend retombait toujours sur sa page 1 par
+    // défaut (31 résultats), sans aucun moyen de voir les journées plus anciennes au-delà.
+    const query = new URLSearchParams({ page: String(pageNumber), limit: "50" });
     if (busId) query.set("busId", busId);
     if (receiverId) query.set("receveurId", receiverId);
-    const payload = await apiRequest<{ rapports: RapportJournalierResume[]; total: number }>(`/journees?${query.toString()}`);
+    const payload = await apiRequest<{ rapports: RapportJournalierResume[]; page: number; limite: number; total: number }>(`/journees?${query.toString()}`);
     if (role === "TRANSPORTEUR" || role === "GESTIONNAIRE") {
       const [busResult, userResult] = await Promise.all([
         apiRequest<{ bus: Bus[] }>("/bus"),
