@@ -75,72 +75,69 @@ export async function etatJournee(db, tenant, receveurId) {
   return { peutCloturer: true, code: null, raison: null, dateJour, trajetsEligibles: parJour.get(dateJour).length };
 }
 
-// Clôture de la journée : contrôle de cohérence d'abord (hors transaction, pour que l'anomalie reste
-// tracée dans le journal d'audit même quand on bloque), puis une seule transaction qui fige le rapport
-// et rattache ses trajets. Le double appui est couvert par la contrainte d'unicité du modèle (la route
-// traduit une violation de contrainte en erreur métier propre).
+// Clôture de la journée : un premier contrôle (hors transaction) donne un message rapide si rien n'est
+// cloturable, puis TOUT le reste (relecture des trajets en attente, détection d'anomalie et écriture du
+// rapport) se fait dans une seule transaction, pour qu'aucune annulation ne puisse s'intercaler entre le
+// contrôle de cohérence et l'écriture du rapport figé (l'ancienne version relisait et vérifiait hors
+// transaction, puis écrivait séparément : une annulation pouvait se glisser entre les deux). Le double
+// appui reste couvert par la contrainte d'unicité du modèle (la route traduit une violation de
+// contrainte en erreur métier propre).
+//
+// L'anomalie trouvée DANS la transaction ne peut pas y être tracée par une écriture d'audit : le throw
+// qui bloquerait la clôture annulerait aussi cette trace, puisque Prisma annule tout le contenu d'une
+// transaction qui échoue. On fait donc sortir l'anomalie de la transaction sans écrire ni jeter (elle
+// est simplement retournée), puis on écrit la trace d'audit et on lève l'erreur une fois la transaction
+// terminée — ainsi la trace survit même quand la clôture est bloquée.
 export async function clotureJournee(user, tenant) {
   const etat = await etatJournee(prisma, tenant, user.id);
   if (!etat.peutCloturer) throw new HttpError(409, etat.raison, etat.code);
+  const dateJour = etat.dateJour;
 
-  const parJour = await trajetsEnAttente(prisma, tenant, user.id);
-  const servicesDuJour = parJour.get(etat.dateJour);
-
-  const anomalies = await detecterAnomalies(prisma, servicesDuJour);
-  if (anomalies.length) {
-    await prisma.journalAudit.create({
-      data: {
-        transporteurId: tenant,
-        acteurId: user.id,
-        action: "RAPPORT_ANOMALIE",
-        entite: "RapportJournalier",
-        apres: { dateJour: etat.dateJour, anomalies },
-      },
-    });
-    throw new HttpError(
-      422,
-      "Une vente d'un trajet déjà clôturé a été annulée depuis : contactez votre transporteur avant de clôturer la journée.",
-      "ANOMALIE_RAPPORT",
-      { anomalies },
-    );
-  }
-
-  const trajets = [];
-  const ticketsParPrixJournee = new Map();
-  for (const service of servicesDuJour) {
-    const ticketsParPrix = await ticketsParPrixDuService(prisma, service.id);
-    for (const ligne of ticketsParPrix) {
-      const courant = ticketsParPrixJournee.get(ligne.montantGnf) ?? { montantGnf: ligne.montantGnf, tickets: 0, sousTotalGnf: 0 };
-      courant.tickets += ligne.tickets;
-      courant.sousTotalGnf += ligne.sousTotalGnf;
-      ticketsParPrixJournee.set(ligne.montantGnf, courant);
+  const outcome = await prisma.$transaction(async (transaction) => {
+    const parJour = await trajetsEnAttente(transaction, tenant, user.id);
+    const servicesDuJour = parJour.get(dateJour);
+    if (!servicesDuJour?.length) {
+      throw new HttpError(409, "Cette journée vient d'être clôturée ou n'a plus de trajet en attente.", "JOURNEE_DEJA_CLOTUREE");
     }
-    trajets.push({
-      serviceId: service.id,
-      ligneNom: service.ligneNomSnapshot,
-      terminus: terminusDepuisReperes(service.reperesSnapshot, service.sens),
-      sens: service.sens,
-      debutAt: service.debutAt.toISOString(),
-      finAt: service.finAt ? service.finAt.toISOString() : null,
-      ticketsParPrix,
-      totalAttenduGnf: service.totalAttenduGnf,
-      especesCompteesGnf: service.especesCompteesGnf,
-      ecartGnf: service.ecartGnf,
-    });
-  }
-  const dernierService = servicesDuJour.at(-1);
-  const totalTickets = trajets.reduce(
-    (total, trajet) => total + trajet.ticketsParPrix.reduce((somme, ligne) => somme + ligne.tickets, 0),
-    0,
-  );
 
-  return prisma.$transaction(async (transaction) => {
+    const anomalies = await detecterAnomalies(transaction, servicesDuJour);
+    if (anomalies.length) return { anomalies };
+
+    const trajets = [];
+    const ticketsParPrixJournee = new Map();
+    for (const service of servicesDuJour) {
+      const ticketsParPrix = await ticketsParPrixDuService(transaction, service.id);
+      for (const ligne of ticketsParPrix) {
+        const courant = ticketsParPrixJournee.get(ligne.montantGnf) ?? { montantGnf: ligne.montantGnf, tickets: 0, sousTotalGnf: 0 };
+        courant.tickets += ligne.tickets;
+        courant.sousTotalGnf += ligne.sousTotalGnf;
+        ticketsParPrixJournee.set(ligne.montantGnf, courant);
+      }
+      trajets.push({
+        serviceId: service.id,
+        ligneNom: service.ligneNomSnapshot,
+        terminus: terminusDepuisReperes(service.reperesSnapshot, service.sens),
+        sens: service.sens,
+        debutAt: service.debutAt.toISOString(),
+        finAt: service.finAt ? service.finAt.toISOString() : null,
+        ticketsParPrix,
+        totalAttenduGnf: service.totalAttenduGnf,
+        especesCompteesGnf: service.especesCompteesGnf,
+        ecartGnf: service.ecartGnf,
+      });
+    }
+    const dernierService = servicesDuJour.at(-1);
+    const totalTickets = trajets.reduce(
+      (total, trajet) => total + trajet.ticketsParPrix.reduce((somme, ligne) => somme + ligne.tickets, 0),
+      0,
+    );
+
     const created = await transaction.rapportJournalier.create({
       data: {
         transporteurId: tenant,
         receveurId: user.id,
         busId: dernierService.busId,
-        dateJour: etat.dateJour,
+        dateJour,
         receveurNomSnapshot: user.nom,
         busCodeSnapshot: dernierService.busCodeSnapshot,
         nombreTrajets: servicesDuJour.length,
@@ -163,8 +160,26 @@ export async function clotureJournee(user, tenant) {
       action: "JOURNEE_CLOTUREE",
       entite: "RapportJournalier",
       entiteId: created.id,
-      apres: { dateJour: etat.dateJour, nombreTrajets: servicesDuJour.length, totalAttenduGnf: created.totalAttenduGnf },
+      apres: { dateJour, nombreTrajets: servicesDuJour.length, totalAttenduGnf: created.totalAttenduGnf },
     });
-    return created;
+    return { rapport: created };
   });
+
+  if (outcome.anomalies) {
+    await writeAudit(prisma, {
+      transporteurId: tenant,
+      acteurId: user.id,
+      action: "RAPPORT_ANOMALIE",
+      entite: "RapportJournalier",
+      apres: { dateJour, anomalies: outcome.anomalies },
+    });
+    throw new HttpError(
+      422,
+      "Une vente d'un trajet déjà clôturé a été annulée depuis : contactez votre transporteur avant de clôturer la journée.",
+      "ANOMALIE_RAPPORT",
+      { anomalies: outcome.anomalies },
+    );
+  }
+
+  return outcome.rapport;
 }
