@@ -145,6 +145,28 @@ test("routes CRUD de resources.js : permissions, validations et contraintes", { 
     const secondOpenSameReceiver = await request("/services", receiverBToken, "POST", { ligneId: line.id, sens: "ALLER" });
     assert.equal(secondOpenSameReceiver.status, 409);
     assert.equal((await secondOpenSameReceiver.json()).code, "TRAJET_DEJA_OUVERT");
+
+    // POST /tarifs est réservé au transporteur : un gestionnaire n'y a jamais accès (voir
+    // backend/src/config/business.js, PERMISSIONS.tarifs), même s'il peut gérer bus/lignes/comptes.
+    const refusedTariff = await request("/tarifs", managerToken, "POST", {
+      montantGnf: 2500, dateEffet: new Date(0).toISOString(),
+    });
+    assert.equal(refusedTariff.status, 403);
+
+    // Un nouveau tarif daté s'ajoute à l'historique sans modifier les précédents, et la liste reste
+    // triée du plus récent au plus ancien (voir routes/tarifs.js, orderBy dateEffet desc).
+    const olderTariff = await request("/tarifs", ownerToken, "POST", {
+      montantGnf: 1500, dateEffet: new Date(Date.UTC(2026, 0, 1)).toISOString(),
+    });
+    assert.equal(olderTariff.status, 201);
+    const newerTariff = await request("/tarifs", ownerToken, "POST", {
+      montantGnf: 2500, dateEffet: new Date(Date.UTC(2026, 5, 1)).toISOString(),
+    });
+    assert.equal(newerTariff.status, 201);
+    const tariffList = await request("/tarifs", ownerToken);
+    const tariffs = (await tariffList.json()).tarifs;
+    assert.equal(tariffs[0].montantGnf, 2500);
+    assert.equal(tariffs[1].montantGnf, 1500);
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     await prisma.$transaction([
@@ -153,6 +175,7 @@ test("routes CRUD de resources.js : permissions, validations et contraintes", { 
       prisma.ligne.deleteMany({ where: { transporteurId: carrier.id } }),
       prisma.bus.deleteMany({ where: { transporteurId: carrier.id } }),
       prisma.appareil.deleteMany({ where: { transporteurId: carrier.id } }),
+      prisma.tarifTransporteur.deleteMany({ where: { transporteurId: carrier.id } }),
       prisma.journalAudit.deleteMany({ where: { transporteurId: carrier.id } }),
       prisma.jetonRefresh.deleteMany({ where: { transporteurId: carrier.id } }),
       prisma.utilisateur.deleteMany({ where: { transporteurId: carrier.id } }),
