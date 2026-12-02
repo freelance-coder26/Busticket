@@ -17,8 +17,11 @@ Chaque réponse d'erreur porte un champ `requestId` (répété dans l'en-tête `
 | `POST` | `/auth/refresh` | Public | Aucun corps : le jeton de renouvellement voyage dans un cookie `HttpOnly` posé à la connexion et fait tourner le jeton à usage unique. |
 | `POST` | `/auth/logout` | Authentifié | Aucun corps : révoque le jeton de renouvellement lu dans le même cookie et le vide. |
 | `GET` | `/auth/me` | Authentifié | Renvoie l'identité, le rôle et le transporteur du jeton. |
+| `POST` | `/auth/changer-mot-de-passe` | Authentifié | Corps : `motDePasseActuel`, `nouveauMotDePasse` (8 caractères minimum, différent de l'actuel). Seul moyen pour un compte de lever lui-même `doitChangerMotDePasse`. |
 
 Les corps JSON sont validés côté serveur et les objets d'entrée rejettent les champs inattendus. Les identifiants sont des UUID. Les erreurs utilisent un statut HTTP et un objet `{ "erreur": "...", "code": "..." }`. Un jeton d'accès expire après 15 minutes par défaut (renvoyé dans la réponse JSON, à garder en mémoire côté client) ; le jeton de renouvellement est rotatif, expire après 30 jours par défaut et n'est jamais exposé en JavaScript.
+
+Le compte principal d'un transporteur (`POST /transporteurs`) et tout compte créé via `POST /utilisateurs` reçoivent un mot de passe **généré par le serveur**, jamais choisi par la personne qui crée le compte : il est renvoyé une seule fois, dans `comptePrincipal.motDePasseGenere` ou `utilisateur.motDePasseGenere` selon la route. `PATCH /utilisateurs/:id` avec `{ "reinitialiserMotDePasse": true }` génère et renvoie de la même façon un nouveau mot de passe. Dans les trois cas, `doitChangerMotDePasse` passe à `true` sur le compte : tant qu'il reste vrai, toute route authentifiée autre que `/auth/me`, `/auth/logout` et `/auth/changer-mot-de-passe` répond `403 MOT_DE_PASSE_A_CHANGER`.
 
 ## Ressources
 

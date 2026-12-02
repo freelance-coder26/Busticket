@@ -157,6 +157,7 @@ export function Status({ active }: { active: boolean }) {
   return <span className={`status ${active ? "status-active" : "status-inactive"}`}>{active ? "Actif" : "Inactif"}</span>;
 }
 export type ConfirmRequest = { message: string; onConfirm: () => void };
+export type InfoRequest = { message: string };
 export type PromptRequest = {
   message: string;
   onSubmit: (value: string) => void;
@@ -225,6 +226,27 @@ function ConfirmDialogBody({ request, onClose }: { request: ConfirmRequest; onCl
         <div className="form-actions">
           <Button variant="quiet" type="button" onClick={onClose}>Annuler</Button>
           <Button type="button" onClick={() => { const { onConfirm } = request; onClose(); onConfirm(); }}>Confirmer</Button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// Annonce une information que l'utilisateur doit acquitter (ex. un mot de passe généré, affiché une
+// seule fois) : un seul bouton, pas de distinction annuler/confirmer puisqu'il n'y a rien à décider.
+export function InfoDialog({ request, onClose }: { request: InfoRequest | null; onClose: () => void }) {
+  if (!request) return null;
+  return <InfoDialogBody request={request} onClose={onClose} />;
+}
+
+function InfoDialogBody({ request, onClose }: { request: InfoRequest; onClose: () => void }) {
+  const dialogRef = useDialogFocusTrap<HTMLElement>(onClose);
+  return (
+    <div className="detail-overlay" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section ref={dialogRef} tabIndex={-1} className="detail-dialog" role="alertdialog" aria-modal="true" aria-labelledby="info-dialog-title">
+        <p id="info-dialog-title" style={{ whiteSpace: "pre-line" }}>{request.message}</p>
+        <div className="form-actions">
+          <Button type="button" onClick={onClose}>J’ai noté</Button>
         </div>
       </section>
     </div>

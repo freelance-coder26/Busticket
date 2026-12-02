@@ -211,7 +211,12 @@ export default function ReceiverPage() {
         setStore(receiverStore);
 
         const savedSession = getSession() as ReceiverSession | null;
-        if (savedSession?.utilisateur.role === "RECEVEUR") {
+        if (savedSession?.utilisateur.doitChangerMotDePasse) {
+          // Le serveur bloque de toute façon toute autre route tant que ce n'est pas réglé (voir
+          // middleware/authenticate.js) : inutile d'ouvrir l'écran de vente avant.
+          router.push("/changer-mot-de-passe");
+          return;
+        } else if (savedSession?.utilisateur.role === "RECEVEUR") {
           setCurrentSession(savedSession);
           await chercherTrajetOuvert(receiverStore);
           const status = await Network.getStatus();

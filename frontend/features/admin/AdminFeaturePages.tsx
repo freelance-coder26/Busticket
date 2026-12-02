@@ -15,10 +15,11 @@ type Props = {
   setValue: (key: string, value: string) => void;
   clearForm: () => void;
   loading: boolean;
-  runAction: (path: string, method: "POST" | "PATCH" | "DELETE", body: unknown, success: string) => Promise<void>;
+  runAction: (path: string, method: "POST" | "PATCH" | "DELETE", body: unknown, success: string) => Promise<unknown>;
   setError: (message: string) => void;
   requestConfirm: (message: string, onConfirm: () => void) => void;
   requestPrompt: (message: string, onSubmit: (value: string) => void, inputType?: "text" | "password") => void;
+  requestInfo: (message: string) => void;
   busRows: Bus[];
   lineRows: Line[];
   tariffRows: Tariff[];
@@ -193,7 +194,7 @@ function RapportDetailDialog({ rapport, onClose }: { rapport: RapportJournalierD
 
 export default function AdminFeaturePages() {
   const {
-    page, role, data, form, setValue, clearForm, loading, runAction, setError, requestConfirm, requestPrompt,
+    page, role, data, form, setValue, clearForm, loading, runAction, setError, requestConfirm, requestPrompt, requestInfo,
     busRows, lineRows, tariffRows, userRows, deviceRows, serviceRows, saleRows, carrierRows,
     onBusSubmit, onLineSubmit, onTariffSubmit, onUserSubmit, onDeviceSubmit, onServiceSubmit, onCarrierSubmit,
     editingBus, setEditingBus, editingLine, setEditingLine, editingDevice, setEditingDevice,
@@ -216,6 +217,17 @@ export default function AdminFeaturePages() {
   const filteredUserRows = filterBySearch(userRows, userSearch, (account) => `${account.nom} ${account.login} ${account.role}`);
   const filteredDeviceRows = filterBySearch(deviceRows, deviceSearch, (device) => `${device.nom} ${device.prefixeTicket} ${device.receveur?.nom ?? ""}`);
   const filteredServiceRows = filterBySearch(serviceRows, serviceSearch, (service) => `${service.bus?.code ?? ""} ${service.bus?.nom ?? ""} ${service.ligne?.nom ?? ""} ${service.receveur?.nom ?? ""}`);
+
+  // Le serveur génère toujours le nouveau mot de passe (voir backend/src/routes/utilisateurs.js) :
+  // affiché une seule fois ici, jamais retrouvable ensuite.
+  async function resetPassword(account: Account) {
+    const result = await runAction(`/utilisateurs/${account.id}`, "PATCH", { reinitialiserMotDePasse: true }, "Mot de passe réinitialisé.") as
+      { utilisateur?: { motDePasseGenere?: string } } | undefined;
+    const password = result?.utilisateur?.motDePasseGenere;
+    if (password) {
+      requestInfo(`Nouveau mot de passe de ${account.nom} : ${password}\n\nNotez-le ou transmettez-le maintenant : il ne sera plus jamais affiché.`);
+    }
+  }
 
   if (page === "bus") return (
     <>
@@ -325,13 +337,13 @@ export default function AdminFeaturePages() {
         <Field label="Identifiant" value={form.login ?? ""} onChange={(event) => setValue("login", event.target.value)} required />
         <Field label="Téléphone (facultatif)" value={form.telephone ?? ""} onChange={(event) => setValue("telephone", event.target.value)} />
         <SelectField label="Rôle" value={form.role ?? "RECEVEUR"} onChange={(event) => setValue("role", event.target.value)}><option value="RECEVEUR">Receveur</option>{role === "TRANSPORTEUR" && <><option value="GESTIONNAIRE">Gestionnaire</option><option value="CONTROLEUR">Contrôleur</option></>}</SelectField>
-        <Field label="Mot de passe initial (12 caractères minimum)" type="password" minLength={12} value={form.motDePasse ?? ""} onChange={(event) => setValue("motDePasse", event.target.value)} required />
         {(form.role ?? "RECEVEUR") === "RECEVEUR" && (
           <SelectField label="Bus attribué (facultatif)" value={form.busId ?? ""} onChange={(event) => setValue("busId", event.target.value)}>
             <option value="">Non attribué</option>
             {((data.availableBuses ?? []) as Bus[]).filter((bus) => bus.actif).map((bus) => <option key={bus.id} value={bus.id}>{bus.code} · {bus.nom}</option>)}
           </SelectField>
         )}
+        <p className="muted">Le mot de passe est généré automatiquement et affiché une seule fois à la création.</p>
         <div className="form-actions"><Button type="submit" disabled={loading}>Créer le compte</Button></div>
       </form></Panel>
       <Panel className="filter-panel"><Field label="Rechercher" placeholder="Nom, identifiant ou rôle" value={userSearch} onChange={(event) => setUserSearch(event.target.value)} /></Panel>
@@ -351,10 +363,7 @@ export default function AdminFeaturePages() {
           <td><Status active={account.actif} /></td>
           <td className="row-actions">
             <Button variant="quiet" onClick={() => requestConfirm(`Confirmer la ${account.actif ? "désactivation" : "réactivation"} de ${account.nom} ?`, () => void runAction(`/utilisateurs/${account.id}`, "PATCH", { actif: !account.actif }, account.actif ? "Compte désactivé." : "Compte réactivé."))}>{account.actif ? "Désactiver" : "Réactiver"}</Button>
-            <Button variant="quiet" onClick={() => requestPrompt("Nouveau mot de passe (12 caractères minimum) :", (password) => {
-              if (password.length < 12) { setError("Le mot de passe doit contenir au moins 12 caractères."); return; }
-              requestConfirm(`Réinitialiser le mot de passe de ${account.nom} ?`, () => void runAction(`/utilisateurs/${account.id}`, "PATCH", { motDePasse: password }, "Mot de passe réinitialisé."));
-            }, "password")}>Réinitialiser le mot de passe</Button>
+            <Button variant="quiet" onClick={() => requestConfirm(`Réinitialiser le mot de passe de ${account.nom} ? Un nouveau mot de passe sera généré.`, () => void resetPassword(account))}>Réinitialiser le mot de passe</Button>
           </td>
         </tr>)}</tbody></Table>}
         <Pagination page={salesPage} total={Number(data.total ?? 0)} pageSize={100} loading={loading} onChange={(next) => { setSalesPage(next); loadPageNumber(next); }} />
@@ -506,7 +515,7 @@ export default function AdminFeaturePages() {
           <Field label="Nom du transporteur" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
           <Field label="Nom du compte principal" value={form.nomPrincipal ?? ""} onChange={(event) => setValue("nomPrincipal", event.target.value)} required />
           <Field label="Identifiant principal" value={form.loginPrincipal ?? ""} onChange={(event) => setValue("loginPrincipal", event.target.value)} required />
-          <Field label="Mot de passe (12 caractères minimum)" type="password" minLength={12} value={form.motDePassePrincipal ?? ""} onChange={(event) => setValue("motDePassePrincipal", event.target.value)} required />
+          <p className="muted">Le mot de passe est généré automatiquement et affiché une seule fois à la création.</p>
           <div className="form-actions"><Button type="submit" disabled={loading}>Créer le transporteur</Button></div>
         </form></Panel>
         <Panel><PanelTitle title="Transporteurs" count={carrierRows.length} />

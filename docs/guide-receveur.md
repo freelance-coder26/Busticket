@@ -5,7 +5,7 @@ L'application receveur est prévue pour Android. La connexion se fait sur l'écr
 ## Avant le service
 
 1. Vérifier que le téléphone dispose de l'application installée, que la date/heure Android est correcte et que l'accès réseau à l'API est disponible.
-2. Se connecter avec le login et le mot de passe fournis par le transporteur.
+2. Se connecter avec le login et le mot de passe fournis par le transporteur. À la première connexion (ou après une réinitialisation), l'application demande de choisir un nouveau mot de passe (8 caractères minimum) avant de donner accès au reste de l'écran.
 3. Si un trajet était déjà ouvert (reprise après fermeture de l'app ou plantage), il réapparaît automatiquement. Sinon, choisir la ligne puis le terminus vers lequel vous roulez : cela ouvre le trajet sur le bus qui vous est attribué par le transporteur (vous ne choisissez pas le bus vous-même).
 4. Si aucune ligne n'est proposée, ou si l'ouverture est refusée en indiquant qu'aucun bus n'est attribué, contacter le transporteur pour qu'il attribue un bus à votre compte receveur (page Utilisateurs de l'espace transporteur).
 

@@ -115,6 +115,7 @@ const API_ERROR_MESSAGES = {
   VENTE_INTROUVABLE: "Cette vente est introuvable.",
   PERIODE_INVALIDE: "La période sélectionnée est invalide.",
   ERREUR_INTERNE: "Une erreur serveur est survenue. Réessayez plus tard.",
+  MOT_DE_PASSE_A_CHANGER: "Vous devez changer votre mot de passe avant de continuer. Déconnectez-vous puis reconnectez-vous pour y être invité.",
 };
 
 export function translateApiError(code, message) {

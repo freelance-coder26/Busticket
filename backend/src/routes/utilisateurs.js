@@ -6,6 +6,7 @@ import { prisma } from "../db.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import { writeAudit } from "../services/audit.js";
+import { generatePassword } from "../utils/generate-password.js";
 import { HttpError } from "../utils/http-error.js";
 import { parsePagination } from "../utils/pagination.js";
 import { idSchema, nomSchema, parseBody } from "../utils/validation.js";
@@ -57,7 +58,6 @@ router.post("/utilisateurs", authenticate, authorize("utilisateurs"), async (req
     login: z.string().trim().min(1).max(120),
     telephone: z.string().trim().max(40).optional(),
     nom: nomSchema,
-    motDePasse: z.string().min(12).max(200),
     role: z.enum(["GESTIONNAIRE", "RECEVEUR", "CONTROLEUR"]),
     busId: idSchema.nullable().optional(),
   }).strict(), request.body);
@@ -67,7 +67,7 @@ router.post("/utilisateurs", authenticate, authorize("utilisateurs"), async (req
   if (input.busId && input.role !== "RECEVEUR") {
     throw new HttpError(400, "Seul un compte receveur peut recevoir un bus attribué.", "BUS_ATTRIBUTION_INVALIDE");
   }
-  const { motDePasse, busId, ...userData } = input;
+  const { busId, ...userData } = input;
   const tenant = tenantId(request);
   if (busId) {
     if (!(await prisma.bus.findFirst({ where: { id: busId, transporteurId: tenant, actif: true } }))) {
@@ -75,13 +75,18 @@ router.post("/utilisateurs", authenticate, authorize("utilisateurs"), async (req
     }
     await assertBusAvailable(tenant, busId);
   }
+  // Généré par le serveur, jamais saisi par le transporteur/gestionnaire : voir utils/generate-password.js.
+  const motDePasseGenere = generatePassword();
   const created = await prisma.$transaction(async (transaction) => {
     const user = await transaction.utilisateur.create({
       data: {
         ...userData,
         busId: busId ?? null,
         transporteurId: tenant,
-        motDePasseHash: await bcrypt.hash(motDePasse, 12),
+        motDePasseHash: await bcrypt.hash(motDePasseGenere, 12),
+        // Mot de passe choisi par le transporteur/gestionnaire, pas par le titulaire du compte :
+        // changement imposé à la première connexion (voir POST /auth/changer-mot-de-passe).
+        doitChangerMotDePasse: true,
       },
       select: { id: true, login: true, telephone: true, nom: true, role: true, actif: true, createdAt: true, busId: true },
     });
@@ -95,7 +100,7 @@ router.post("/utilisateurs", authenticate, authorize("utilisateurs"), async (req
     });
     return user;
   });
-  response.status(201).json({ utilisateur: created });
+  response.status(201).json({ utilisateur: { ...created, motDePasseGenere } });
 });
 router.patch("/utilisateurs/:id", authenticate, authorize("utilisateurs"), async (request, response) => {
   const id = parseBody(idSchema, request.params.id);
@@ -103,7 +108,9 @@ router.patch("/utilisateurs/:id", authenticate, authorize("utilisateurs"), async
     nom: nomSchema.optional(),
     telephone: z.string().trim().max(40).nullable().optional(),
     actif: z.boolean().optional(),
-    motDePasse: z.string().min(12).max(200).optional(),
+    // Déclenche une réinitialisation : le serveur génère le nouveau mot de passe, jamais le
+    // transporteur/gestionnaire qui l'exécute (voir utils/generate-password.js).
+    reinitialiserMotDePasse: z.literal(true).optional(),
     busId: idSchema.nullable().optional(),
   }).strict().refine((value) => Object.keys(value).length > 0), request.body);
   const tenant = tenantId(request);
@@ -113,13 +120,14 @@ router.patch("/utilisateurs/:id", authenticate, authorize("utilisateurs"), async
     }
     await assertBusAvailable(tenant, input.busId, id);
   }
+  const motDePasseGenere = input.reinitialiserMotDePasse ? generatePassword() : null;
   const user = await prisma.$transaction(async (transaction) => {
     const before = await transaction.utilisateur.findFirst({
       where: { id, transporteurId: tenant },
       select: { id: true, login: true, telephone: true, nom: true, role: true, actif: true, busId: true },
     });
     if (!before) throw new HttpError(404, "Utilisateur introuvable.", "UTILISATEUR_INTROUVABLE");
-    const { motDePasse, busId, ...fields } = input;
+    const { reinitialiserMotDePasse, busId, ...fields } = input;
     if (request.user.role === "GESTIONNAIRE" && before.role !== "RECEVEUR") {
       throw new HttpError(403, "Un gestionnaire ne peut modifier que les comptes receveur.", "DROITS_INSUFFISANTS");
     }
@@ -131,7 +139,9 @@ router.patch("/utilisateurs/:id", authenticate, authorize("utilisateurs"), async
       data: {
         ...fields,
         ...(busId !== undefined ? { busId } : {}),
-        ...(motDePasse ? { motDePasseHash: await bcrypt.hash(motDePasse, 12) } : {}),
+        // Un mot de passe réinitialisé par un tiers redevient temporaire, même si le compte avait
+        // déjà effectué son changement obligatoire : voir POST /auth/changer-mot-de-passe.
+        ...(motDePasseGenere ? { motDePasseHash: await bcrypt.hash(motDePasseGenere, 12), doitChangerMotDePasse: true } : {}),
       },
       select: { id: true, login: true, telephone: true, nom: true, role: true, actif: true, busId: true },
     });
@@ -142,11 +152,11 @@ router.patch("/utilisateurs/:id", authenticate, authorize("utilisateurs"), async
       entite: "Utilisateur",
       entiteId: id,
       avant: before,
-      apres: { ...updated, motDePasseModifie: Boolean(motDePasse) },
+      apres: { ...updated, motDePasseModifie: Boolean(reinitialiserMotDePasse) },
     });
     return updated;
   });
-  response.json({ utilisateur: user });
+  response.json({ utilisateur: motDePasseGenere ? { ...user, motDePasseGenere } : user });
 });
 
 export default router;

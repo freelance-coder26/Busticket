@@ -4,7 +4,7 @@ export type Stop = { id: string; nom: string; position: number };
 export type Terminus = { sens: "ALLER" | "RETOUR"; nom: string };
 export type LigneDisponible = { id: string; nom: string; actif: boolean; reperes: Stop[]; termini: Terminus[] };
 export type ReceiverSession = {
-  utilisateur: { id: string; nom: string; login: string; role: string; transporteurId: string | null };
+  utilisateur: { id: string; nom: string; login: string; role: string; transporteurId: string | null; doitChangerMotDePasse: boolean };
   accessToken: string;
 };
 export type Configuration = {

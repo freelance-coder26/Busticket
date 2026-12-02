@@ -4,6 +4,7 @@ export type User = {
   login: string;
   role: string;
   transporteurId: string | null;
+  doitChangerMotDePasse: boolean;
 };
 
 export type Session = { utilisateur: User; accessToken: string };

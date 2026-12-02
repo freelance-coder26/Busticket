@@ -9,14 +9,14 @@ const password = process.env.DEMO_PASSWORD;
 const platformLogin = process.env.PLATFORM_ADMIN_LOGIN?.trim();
 const platformPassword = process.env.PLATFORM_ADMIN_PASSWORD;
 
-if (!password || password.length < 12) {
-  throw new Error("Définissez DEMO_PASSWORD avec au moins 12 caractères avant de charger les données.");
+if (!password || password.length < 8) {
+  throw new Error("Définissez DEMO_PASSWORD avec au moins 8 caractères avant de charger les données.");
 }
 if (Boolean(platformLogin) !== Boolean(platformPassword)) {
   throw new Error("PLATFORM_ADMIN_LOGIN et PLATFORM_ADMIN_PASSWORD doivent être définis ensemble.");
 }
-if (platformPassword && platformPassword.length < 12) {
-  throw new Error("PLATFORM_ADMIN_PASSWORD doit contenir au moins 12 caractères.");
+if (platformPassword && platformPassword.length < 8) {
+  throw new Error("PLATFORM_ADMIN_PASSWORD doit contenir au moins 8 caractères.");
 }
 
 const demoTenants = [

@@ -60,6 +60,12 @@ model Utilisateur {
   telephone                   String?
   nom                         String
   motDePasseHash              String
+  // Vrai juste après la création du compte (mot de passe choisi par un tiers : plateforme pour un
+  // transporteur, transporteur/gestionnaire pour gestionnaire/receveur/contrôleur) ou après qu'un
+  // tiers a réinitialisé ce mot de passe. Remis à faux uniquement quand l'utilisateur le change
+  // lui-même (voir POST /auth/changer-mot-de-passe). Tant qu'il est vrai, authenticate() bloque
+  // toute route autre que /auth/me, /auth/logout et /auth/changer-mot-de-passe.
+  doitChangerMotDePasse       Boolean             @default(false)
   role                        Role
   actif                       Boolean             @default(true)
   // Un receveur n'exploite toujours qu'un seul bus physique ; cette attribution fixe (faite par le
