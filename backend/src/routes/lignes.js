@@ -5,6 +5,7 @@ import { prisma } from "../db.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import { HttpError } from "../utils/http-error.js";
+import { parsePagination } from "../utils/pagination.js";
 import { idSchema, nomSchema, parseBody } from "../utils/validation.js";
 import { auditedUpdate, tenantId } from "./shared.js";
 
@@ -29,12 +30,23 @@ const lineSchema = z.object({
 });
 
 router.get("/lignes", authenticate, authorize("lignesLecture"), async (request, response) => {
-  response.json({
-    lignes: (await prisma.ligne.findMany({
-      where: { transporteurId: tenantId(request), ...(request.user.role === "RECEVEUR" ? { actif: true } : {}) },
+  const { page, pageSize, skip, take } = parsePagination(request.query, { defaultLimit: 100 });
+  const where = { transporteurId: tenantId(request), ...(request.user.role === "RECEVEUR" ? { actif: true } : {}) };
+  const [total, lignes] = await prisma.$transaction([
+    prisma.ligne.count({ where }),
+    prisma.ligne.findMany({
+      where,
       include: { reperes: { orderBy: { position: "asc" } } },
       orderBy: { nom: "asc" },
-    })).map((ligne) => ({
+      skip,
+      take,
+    }),
+  ]);
+  response.json({
+    page,
+    limite: pageSize,
+    total,
+    lignes: lignes.map((ligne) => ({
       ...ligne,
       // Les deux termini possibles (début/fin de ligne), pour l'écran « ouvrir un trajet » du
       // receveur : il choisit un terminus, le sens (ALLER/RETOUR) en découle automatiquement.

@@ -7,6 +7,7 @@ import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import { writeAudit } from "../services/audit.js";
 import { HttpError } from "../utils/http-error.js";
+import { parsePagination } from "../utils/pagination.js";
 import { idSchema, nomSchema, parseBody } from "../utils/validation.js";
 import { tenantId } from "./shared.js";
 
@@ -31,19 +32,25 @@ async function assertBusAvailable(tenant, busId, excludeUserId) {
 }
 
 router.get("/utilisateurs", authenticate, authorize("utilisateurs"), async (request, response) => {
-  response.json({
-    utilisateurs: await prisma.utilisateur.findMany({
-      where: {
-        transporteurId: tenantId(request),
-        ...(request.user.role === "GESTIONNAIRE" ? { role: "RECEVEUR" } : {}),
-      },
+  const { page, pageSize, skip, take } = parsePagination(request.query, { defaultLimit: 100 });
+  const where = {
+    transporteurId: tenantId(request),
+    ...(request.user.role === "GESTIONNAIRE" ? { role: "RECEVEUR" } : {}),
+  };
+  const [total, utilisateurs] = await prisma.$transaction([
+    prisma.utilisateur.count({ where }),
+    prisma.utilisateur.findMany({
+      where,
       select: {
         id: true, login: true, telephone: true, nom: true, role: true, actif: true, createdAt: true,
         busId: true, busAttribue: { select: { id: true, code: true, nom: true } },
       },
       orderBy: { nom: "asc" },
+      skip,
+      take,
     }),
-  });
+  ]);
+  response.json({ page, limite: pageSize, total, utilisateurs });
 });
 router.post("/utilisateurs", authenticate, authorize("utilisateurs"), async (request, response) => {
   const input = parseBody(z.object({

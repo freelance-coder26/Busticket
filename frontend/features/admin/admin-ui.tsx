@@ -136,6 +136,23 @@ export function DatePresets({ onSelect }: { onSelect: (from: string, to: string)
   );
 }
 
+// Pagination générique pour une liste dont la taille de page est fixe (pas de filtres propres à
+// faire persister) : bus, lignes, utilisateurs, appareils. Ventes et Journées ont leurs propres
+// contrôles car ils rechargent aussi leurs filtres de date/bus/receveur en même temps.
+export function Pagination({ page, total, pageSize, loading, onChange }: {
+  page: number; total: number; pageSize: number; loading: boolean; onChange: (page: number) => void;
+}) {
+  if (total <= pageSize) return null;
+  const lastPage = Math.ceil(total / pageSize);
+  return (
+    <div className="pagination">
+      <Button variant="quiet" disabled={page <= 1 || loading} onClick={() => onChange(page - 1)}>← Précédent</Button>
+      <span>Page {page} sur {lastPage}</span>
+      <Button variant="quiet" disabled={page >= lastPage || loading} onClick={() => onChange(page + 1)}>Suivant →</Button>
+    </div>
+  );
+}
+
 export function Status({ active }: { active: boolean }) {
   return <span className={`status ${active ? "status-active" : "status-inactive"}`}>{active ? "Actif" : "Inactif"}</span>;
 }

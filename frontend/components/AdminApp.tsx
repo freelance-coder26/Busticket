@@ -548,6 +548,10 @@ export default function AdminApp() {
             setSalesStatus,
             loadSales: (pageNumber, overrideFrom, overrideTo) => { void loadPage("ventes", overrideFrom ?? salesFrom, overrideTo ?? salesTo, pageNumber); },
             loadJournees: (pageNumber) => { void loadPage("journees", salesFrom, salesTo, pageNumber); },
+            // Pagination générique pour les listes principales qui n'ont pas de filtres propres
+            // (bus, lignes, utilisateurs, appareils) : recharge la page actuellement affichée avec le
+            // numéro de page demandé.
+            loadPageNumber: (pageNumber) => { void loadPage(selectedPage, salesFrom, salesTo, pageNumber); },
             saleDetail,
             setSaleDetail,
             showSaleDetail: (id) => { void showSaleDetail(id); },

@@ -5,18 +5,20 @@ import { prisma } from "../db.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import { HttpError } from "../utils/http-error.js";
+import { parsePagination } from "../utils/pagination.js";
 import { idSchema, montantSchema, nomSchema, parseBody } from "../utils/validation.js";
 import { auditedUpdate, tenantId } from "./shared.js";
 
 const router = Router();
 
 router.get("/bus", authenticate, authorize("bus"), async (request, response) => {
-  response.json({
-    bus: await prisma.bus.findMany({
-      where: { transporteurId: tenantId(request) },
-      orderBy: { code: "asc" },
-    }),
-  });
+  const { page, pageSize, skip, take } = parsePagination(request.query, { defaultLimit: 100 });
+  const where = { transporteurId: tenantId(request) };
+  const [total, bus] = await prisma.$transaction([
+    prisma.bus.count({ where }),
+    prisma.bus.findMany({ where, orderBy: { code: "asc" }, skip, take }),
+  ]);
+  response.json({ page, limite: pageSize, total, bus });
 });
 router.post("/bus", authenticate, authorize("bus"), async (request, response) => {
   const input = parseBody(z.object({

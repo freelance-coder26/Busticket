@@ -135,13 +135,21 @@ export async function loadAdminPage({
   }
 
   const route = page === "lignes" ? "lignes" : page;
-  const result = await apiRequest<Record<string, unknown>>(`/${route}`);
   const key = page === "bus" ? "bus"
     : page === "lignes" ? "lignes"
       : page === "utilisateurs" ? "utilisateurs"
         : page === "appareils" ? "appareils"
           : "services";
+  // Ces quatre listes principales sont paginées côté serveur (voir backend/src/routes/*.js) : les
+  // appels « dropdown » plus bas (availableBuses, availableLines...) restent volontairement non
+  // paginés, la limite par défaut de 100 leur suffit tant que le parc reste à cette échelle.
+  const paginatedListPages = new Set(["bus", "lignes", "utilisateurs", "appareils"]);
+  const query = paginatedListPages.has(page)
+    ? `?${new URLSearchParams({ page: String(pageNumber), limit: "100" }).toString()}`
+    : "";
+  const result = await apiRequest<Record<string, unknown>>(`/${route}${query}`);
   const payload: Data = { [key]: result[key] };
+  if (paginatedListPages.has(page)) payload.total = result.total;
 
   // Le tarif par tronçon est affiché sur la page "lignes" (voir shared/admin-utils.js) mais reste une
   // route à part et réservée au TRANSPORTEUR côté serveur (backend/src/config/business.js) : on ne la

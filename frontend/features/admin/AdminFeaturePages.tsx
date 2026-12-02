@@ -2,7 +2,7 @@
 
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { formatDate, formatGnf, simulateFare, translateApiError, validateCancellationReason } from "../../../shared/admin-utils.js";
-import { Button, DatePresets, Empty, Field, PageHeading, Panel, PanelTitle, SelectField, Status, SwapIcon, Table, useDialogFocusTrap } from "./admin-ui";
+import { Button, DatePresets, Empty, Field, PageHeading, Pagination, Panel, PanelTitle, SelectField, Status, SwapIcon, Table, useDialogFocusTrap } from "./admin-ui";
 import { useAdminContext } from "./admin-context";
 import type { Account, AuditEvent, Bus, Carrier, Data, Device, Line, RapportJournalierDetail, RapportJournalierResume, Sale, SaleDetail, Service, Stop, Tariff } from "./types";
 
@@ -70,6 +70,7 @@ type Props = {
   setSalesStatus: (value: string) => void;
   loadSales: (pageNumber: number, from?: string, to?: string) => void;
   loadJournees: (pageNumber: number) => void;
+  loadPageNumber: (pageNumber: number) => void;
   saleDetail: SaleDetail | null;
   setSaleDetail: (sale: SaleDetail | null) => void;
   showSaleDetail: (id: string) => void;
@@ -198,7 +199,7 @@ export default function AdminFeaturePages() {
     simBoarding, setSimBoarding, simDestination, setSimDestination, simDirection, setSimDirection, simFare, setSimFare,
     today, salesFrom, setSalesFrom, salesTo, setSalesTo, salesPage, setSalesPage,
     salesBusId, setSalesBusId, salesLineId, setSalesLineId, salesReceiverId, setSalesReceiverId, salesStatus, setSalesStatus,
-    loadSales, loadJournees, saleDetail, setSaleDetail, showSaleDetail,
+    loadSales, loadJournees, loadPageNumber, saleDetail, setSaleDetail, showSaleDetail,
     rapportDetail, setRapportDetail, showRapportDetail,
   } = useAdminContext();
 
@@ -240,6 +241,7 @@ export default function AdminFeaturePages() {
             </td>
           </tr>)}
         </tbody></Table>}
+        <Pagination page={salesPage} total={Number(data.total ?? 0)} pageSize={100} loading={loading} onChange={(next) => { setSalesPage(next); loadPageNumber(next); }} />
       </Panel>
     </>
   );
@@ -294,6 +296,7 @@ export default function AdminFeaturePages() {
             <Button variant="danger" onClick={() => requestConfirm(`Supprimer la ligne ${line.nom} ?`, () => void runAction(`/lignes/${line.id}`, "DELETE", undefined, "Ligne supprimée."))}>Supprimer</Button>
           </td>
         </tr>)}</tbody></Table>}
+        <Pagination page={salesPage} total={Number(data.total ?? 0)} pageSize={100} loading={loading} onChange={(next) => { setSalesPage(next); loadPageNumber(next); }} />
       </Panel>
       {role === "TRANSPORTEUR" && (
         <>
@@ -352,6 +355,7 @@ export default function AdminFeaturePages() {
             }, "password")}>Réinitialiser le mot de passe</Button>
           </td>
         </tr>)}</tbody></Table>}
+        <Pagination page={salesPage} total={Number(data.total ?? 0)} pageSize={100} loading={loading} onChange={(next) => { setSalesPage(next); loadPageNumber(next); }} />
       </Panel>
     </>
   );
@@ -371,6 +375,7 @@ export default function AdminFeaturePages() {
           <td><strong>{device.nom}</strong></td><td><span className="code-pill">{device.prefixeTicket}</span></td><td>{device.receveur?.nom ?? "—"}</td><td><Status active={device.actif} /></td>
           <td className="row-actions"><Button variant="quiet" onClick={() => { setEditingDevice(device); setValue("nom", device.nom); setValue("receveurId", device.receveur?.id ?? ""); }}>Modifier</Button><Button variant="quiet" onClick={() => requestConfirm(`Confirmer la ${device.actif ? "désactivation" : "activation"} de ${device.nom} ?`, () => void runAction(`/appareils/${device.id}`, "PATCH", { actif: !device.actif }, device.actif ? "Appareil désactivé." : "Appareil activé."))}>{device.actif ? "Désactiver" : "Activer"}</Button></td>
         </tr>)}</tbody></Table>}
+        <Pagination page={salesPage} total={Number(data.total ?? 0)} pageSize={100} loading={loading} onChange={(next) => { setSalesPage(next); loadPageNumber(next); }} />
       </Panel>
     </>
   );
