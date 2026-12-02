@@ -41,13 +41,13 @@ export default function PlatformLoginPage() {
     setLoading(true);
 
     try {
+      // espace: "plateforme" fait refuser un compte non plateforme par le serveur avant même qu'un
+      // jeton ne soit émis (voir backend/src/routes/auth.js) — ce n'est plus seulement un choix
+      // d'affichage ici.
       const session = await apiRequest<LoginResult>("/auth/login", {
         method: "POST",
-        body: { login, motDePasse },
+        body: { login, motDePasse, espace: "plateforme" },
       });
-      if (session.utilisateur.role !== "ADMIN_PLATEFORME") {
-        throw new Error("Ce compte n'est pas un compte plateforme.");
-      }
       setSession(session);
       router.push("/dashboard");
     } catch (requestError) {
