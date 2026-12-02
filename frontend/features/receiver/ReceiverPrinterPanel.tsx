@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import { printerService } from "./printer/printer-service.js";
-import { printerStateLabels, type PrinterDevice, type PrinterStatus, type PrinterTarget } from "./useReceiverPrinter";
+import type { PrinterDevice, PrinterStatus, PrinterTarget } from "./useReceiverPrinter";
 
 // Pastille compacte « • Imprimante » (voir maquette) : repliée, elle n'affiche que l'état ; dépliée,
 // elle donne accès à la recherche/connexion Bluetooth sans occuper d'espace le reste du temps.
@@ -23,11 +23,14 @@ export default function ReceiverPrinterPanel({
   disconnectPrinter: () => void;
   testPrint: () => void;
 }) {
+  // Pastille simplifiée (voir maquette) : un simple point vert/rouge, sans détailler l'état exact —
+  // le detail (nom de l'appareil, messages d'erreur) reste visible une fois le panneau déplié.
+  const imprimanteActive = printerStatus.state === "CONNECTED" || printerStatus.state === "PRINTING";
   return (
     <details ref={printerDetailsRef} className="receiver-card receiver-printer-card">
       <summary className="receiver-printer-heading">
-        <span className={`receiver-printer-state state-${printerStatus.state.toLowerCase()}`}>
-          Imprimante · {printerStateLabels[printerStatus.state] ?? printerStatus.state}
+        <span className={imprimanteActive ? "receiver-printer-state is-active" : "receiver-printer-state"}>
+          Imprimante
         </span>
         <svg className="receiver-printer-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 9l6 6 6-6" />

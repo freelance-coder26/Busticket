@@ -36,22 +36,6 @@ function CloseIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-function BusIcon({ size = 26 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
-      <rect x="4" y="9" width="40" height="23" rx="6" fill="var(--gold)" stroke="#0b1a33" strokeWidth="2.5" />
-      <rect x="8.5" y="14" width="8.5" height="8.5" rx="2" fill="#eaf2ff" />
-      <rect x="19.75" y="14" width="8.5" height="8.5" rx="2" fill="#eaf2ff" />
-      <rect x="31" y="14" width="8.5" height="8.5" rx="2" fill="#eaf2ff" />
-      <rect x="4" y="27" width="40" height="4" fill="#0b1a33" />
-      <circle cx="14" cy="37" r="4.3" fill="#0b1a33" />
-      <circle cx="14" cy="37" r="1.6" fill="var(--gold)" />
-      <circle cx="34" cy="37" r="4.3" fill="#0b1a33" />
-      <circle cx="34" cy="37" r="1.6" fill="var(--gold)" />
-    </svg>
-  );
-}
-
 export default function ReceiverShell({
   page, onNavigate, busCode, receveurLogin, online, syncing, unsyncedCount, onSync, onSignOut, children,
 }: {
@@ -86,7 +70,7 @@ export default function ReceiverShell({
       <aside className={menuOpen ? "receiver-shell-sidebar is-open" : "receiver-shell-sidebar"}>
         <div className="receiver-shell-sidebar-head">
           <div>
-            <div className="receiver-shell-brand"><BusIcon /><span className="receiver-shell-brand-name">Magbana</span></div>
+            <img src="/magbana-logo-entete.svg" alt="Magbana" className="receiver-shell-brand-logo" />
             <p className="receiver-shell-brand-sub">{busCode ? `Bus ${busCode} · ` : ""}Receveur {receveurLogin}</p>
           </div>
           <button className="receiver-shell-close" onClick={() => setMenuOpen(false)} aria-label="Fermer le menu">
@@ -130,6 +114,13 @@ export default function ReceiverShell({
           >
             <MenuIcon />
           </button>
+          {/* Visible seulement sur téléphone (voir globals.css, media query 760px) : reprend l'en-tête
+              de la maquette (logo, nom, bus/receveur) directement dans la topbar, plutôt que de
+              l'enfermer dans le tiroir de la sidebar où il ne se voyait qu'en ouvrant le menu. */}
+          <div className="receiver-shell-topbar-brand">
+            <img src="/magbana-logo-entete.svg" alt="Magbana" className="receiver-shell-topbar-brand-logo" />
+            <p className="receiver-shell-topbar-brand-sub">{busCode ? `Bus ${busCode} · ` : ""}Receveur {receveurLogin}</p>
+          </div>
           <h1>{PAGE_TITLES[page]}</h1>
         </header>
         <main className="receiver-shell-content">{children}</main>

@@ -1,15 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { printerService } from "./printer/printer-service.js";
 
-export const printerStateLabels: Record<string, string> = {
-  DISCONNECTED: "Déconnectée",
-  SCANNING: "Recherche en cours…",
-  CONNECTING: "Connexion…",
-  CONNECTED: "Connectée",
-  PRINTING: "Impression…",
-  ERROR: "Erreur imprimante",
-};
-
 export type PrinterTarget = { serviceUuid: string; characteristicUuid: string; writeMode: string };
 export type PrinterStatus = { state: string; deviceName: string | null; target: PrinterTarget | null; message: string | null };
 export type PrinterDevice = { deviceId: string; name: string };

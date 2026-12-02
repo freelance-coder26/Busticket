@@ -93,6 +93,9 @@ export default function ReceiverPage() {
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // Fermée une fois par le receveur, pour toute la session (pas de persistance : on veut la revoir
+  // après un rechargement, puisque c'est justement à ce moment-là que les ventes non natives se perdent).
+  const [browserModeAlertClosed, setBrowserModeAlertClosed] = useState(false);
   const syncRef = useRef<() => void>(() => {});
   const {
     printerStatus, printerDevices, printerTargets, paperWidthMm, setPaperWidthMm,
@@ -554,10 +557,11 @@ export default function ReceiverPage() {
       onSync={() => void syncNow()}
       onSignOut={() => void signOut()}
     >
-      {!isNativeApp && (
+      {!isNativeApp && !browserModeAlertClosed && (
         <div className="receiver-alert" role="alert">
           Mode navigateur : rien n’est enregistré de façon durable ici (ventes perdues au rechargement).
           Utilisez l’application Android pour vendre de vrais tickets.
+          <button onClick={() => setBrowserModeAlertClosed(true)} aria-label="Fermer">×</button>
         </div>
       )}
       {(error || notice) && (

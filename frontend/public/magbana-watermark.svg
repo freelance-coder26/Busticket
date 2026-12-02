@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 210" width="350" height="210" role="presentation" aria-hidden="true">
+<g opacity="0.07" transform="translate(30 22)">
+  <defs><clipPath id="w"><path d="M10 126 L10 40 Q10 24 26 24 L196 24 Q212 24 222 36 L262 84 Q298 90 306 110 L306 126 Q306 138 294 138 L22 138 Q10 138 10 126 Z"/></clipPath></defs>
+  <path d="M10 126 L10 40 Q10 24 26 24 L196 24 Q212 24 222 36 L262 84 Q298 90 306 110 L306 126 Q306 138 294 138 L22 138 Q10 138 10 126 Z" fill="#0B1A33"/>
+  <g clip-path="url(#w)"><path d="M0 94 L250 94 Q300 96 330 112 L330 126 Q300 110 250 110 L0 110 Z" fill="#0B1A33"/></g>
+  <rect x="26" y="36" width="46" height="42" rx="7" fill="#FFFFFF"/>
+  <rect x="80" y="36" width="46" height="42" rx="7" fill="#FFFFFF"/>
+  <rect x="134" y="36" width="46" height="42" rx="7" fill="#FFFFFF"/>
+  <path d="M192 36 L206 36 Q212 36 216 41 L246 78 L192 78 Z" fill="#FFFFFF"/>
+  <circle cx="76" cy="140" r="30" fill="#0B1A33"/>
+  <circle cx="236" cy="140" r="30" fill="#0B1A33"/>
+</g>
+</svg>
