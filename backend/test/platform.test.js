@@ -4,7 +4,7 @@
 import "dotenv/config";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 process.env.JWT_ACCESS_SECRET ??= randomBytes(48).toString("base64url");
 const integrationEnabled = Boolean(process.env.DATABASE_URL);
@@ -119,6 +119,140 @@ test("espace plateforme : création de transporteur, droits et cloisonnement du 
       prisma.jetonRefresh.deleteMany({ where: { transporteurId: existingCarrier.id } }),
       prisma.utilisateur.deleteMany({ where: { transporteurId: existingCarrier.id } }),
       prisma.transporteur.delete({ where: { id: existingCarrier.id } }),
+    ]);
+    await prisma.utilisateur.delete({ where: { id: platformAdmin.id } });
+  }
+});
+
+test("/transporteurs/stats : agrégat multi-tenant réservé à la plateforme", { skip: !integrationEnabled }, async () => {
+  const suffix = randomBytes(6).toString("hex");
+  const password = randomBytes(18).toString("base64url");
+  const { default: bcrypt } = await import("bcryptjs");
+  const passwordHash = await bcrypt.hash(password, 4);
+
+  const platformAdmin = await prisma.utilisateur.create({
+    data: { login: `stats-admin-${suffix}`, nom: "Admin plateforme", motDePasseHash: passwordHash, role: "ADMIN_PLATEFORME" },
+  });
+
+  // Transporteur A : actif, une vente valide et une vente annulée (plus récente) sur la période.
+  const carrierA = await prisma.transporteur.create({ data: { nom: `StatsA ${suffix}` } });
+  const receiverA = await prisma.utilisateur.create({
+    data: { transporteurId: carrierA.id, login: `receiverA-${suffix}`, nom: "Receveur A", motDePasseHash: passwordHash, role: "RECEVEUR" },
+  });
+  const busA = await prisma.bus.create({ data: { transporteurId: carrierA.id, code: `A-${suffix}`, nom: "Bus A" } });
+  const lineA = await prisma.ligne.create({
+    data: {
+      transporteurId: carrierA.id,
+      nom: `LigneA ${suffix}`,
+      reperes: { create: [
+        { transporteurId: carrierA.id, nom: "Départ", position: 0 },
+        { transporteurId: carrierA.id, nom: "Arrivée", position: 3 },
+      ] },
+    },
+  });
+  const deviceA = await prisma.appareil.create({
+    data: { transporteurId: carrierA.id, prefixeTicket: `SA${suffix.slice(0, 3).toUpperCase()}`, nom: "Appareil A", receveurId: receiverA.id },
+  });
+  const now = new Date();
+  const serviceA = await prisma.service.create({
+    data: {
+      transporteurId: carrierA.id, receveurId: receiverA.id, busId: busA.id, ligneId: lineA.id, appareilId: deviceA.id,
+      sens: "ALLER", debutAt: now, ligneNomSnapshot: lineA.nom, busCodeSnapshot: busA.code, reperesSnapshot: [],
+      tarifUnitaireGnfSnapshot: 2000,
+    },
+  });
+  const jour = now.toISOString().slice(0, 10).replace(/-/g, "");
+  await prisma.vente.create({
+    data: {
+      transporteurId: carrierA.id, clientVenteId: randomUUID(), numeroTicket: `${busA.code}-${jour}-0001`,
+      ligneNom: lineA.nom, busCode: busA.code, receveurNom: receiverA.nom, serviceId: serviceA.id, receveurId: receiverA.id,
+      appareilId: deviceA.id, sens: "ALLER", troncons: 3, prixUnitaireGnf: 2000, montantGnf: 6000, vendueAtClient: now,
+    },
+  });
+  const saleAnnulee = await prisma.vente.create({
+    data: {
+      transporteurId: carrierA.id, clientVenteId: randomUUID(), numeroTicket: `${busA.code}-${jour}-0002`,
+      ligneNom: lineA.nom, busCode: busA.code, receveurNom: receiverA.nom, serviceId: serviceA.id, receveurId: receiverA.id,
+      appareilId: deviceA.id, sens: "ALLER", troncons: 1, prixUnitaireGnf: 2000, montantGnf: 2000,
+      vendueAtClient: new Date(now.getTime() + 1000),
+    },
+  });
+  await prisma.annulation.create({
+    data: { transporteurId: carrierA.id, venteId: saleAnnulee.id, auteurId: receiverA.id, motif: "Test stats" },
+  });
+
+  // Transporteur B : actif, un bus actif, mais aucune vente -> doit apparaître « silencieux ».
+  const carrierB = await prisma.transporteur.create({ data: { nom: `StatsB ${suffix}` } });
+  await prisma.bus.create({ data: { transporteurId: carrierB.id, code: `B-${suffix}`, nom: "Bus B" } });
+
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}/api`;
+  try {
+    const loginResponse = await fetch(`${baseUrl}/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ login: platformAdmin.login, motDePasse: password, espace: "plateforme" }),
+    });
+    assert.equal(loginResponse.status, 200);
+    const { accessToken } = await loginResponse.json();
+
+    const day = now.toISOString().slice(0, 10);
+    const statsResponse = await fetch(`${baseUrl}/transporteurs/stats?du=${day}&au=${day}`, {
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    assert.equal(statsResponse.status, 200);
+    const stats = await statsResponse.json();
+
+    const rowA = stats.transporteurs.find((row) => row.id === carrierA.id);
+    const rowB = stats.transporteurs.find((row) => row.id === carrierB.id);
+    assert.ok(rowA, "le transporteur A doit apparaître dans l'agrégat");
+    assert.ok(rowB, "le transporteur B doit apparaître dans l'agrégat");
+
+    // Seule la vente non annulée compte dans les tickets/recettes de la période.
+    assert.equal(rowA.tickets, 1);
+    assert.equal(rowA.recettesGnf, 6000);
+    assert.equal(rowA.busActifs, 1);
+    assert.equal(rowA.receveursActifs, 1);
+    assert.equal(rowA.silencieux, false);
+    // La « dernière vente », elle, n'est jamais bornée par l'annulation : c'est la vente annulée
+    // (plus récente) qui doit apparaître, pour rester un vrai signal d'activité.
+    assert.equal(rowA.derniereVenteAt, saleAnnulee.vendueAtClient.toISOString());
+
+    // B a un bus actif mais aucune vente sur la période : silencieux.
+    assert.equal(rowB.tickets, 0);
+    assert.equal(rowB.recettesGnf, 0);
+    assert.equal(rowB.busActifs, 1);
+    assert.equal(rowB.silencieux, true);
+    assert.equal(rowB.derniereVenteAt, null);
+
+    // Totaux globaux : au moins ces deux transporteurs (d'autres existent déjà en base, parfois en
+    // cours de test en parallèle, donc une borne large plutôt qu'une égalité exacte).
+    assert.ok(stats.global.transporteursActifs >= 2);
+    assert.ok(stats.global.recettesTotalesGnf >= 6000);
+    assert.ok(stats.global.ticketsVendus >= 1);
+
+    // Un rôle non plateforme n'a jamais accès à cette vue consolidée.
+    const receiverLogin = await fetch(`${baseUrl}/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ login: receiverA.login, motDePasse: password }),
+    });
+    const { accessToken: receiverToken } = await receiverLogin.json();
+    const forbidden = await fetch(`${baseUrl}/transporteurs/stats`, { headers: { authorization: `Bearer ${receiverToken}` } });
+    assert.equal(forbidden.status, 403);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    await prisma.$transaction([
+      prisma.annulation.deleteMany({ where: { transporteurId: carrierA.id } }),
+      prisma.vente.deleteMany({ where: { transporteurId: { in: [carrierA.id, carrierB.id] } } }),
+      prisma.service.deleteMany({ where: { transporteurId: carrierA.id } }),
+      prisma.repere.deleteMany({ where: { transporteurId: carrierA.id } }),
+      prisma.ligne.deleteMany({ where: { transporteurId: carrierA.id } }),
+      prisma.bus.deleteMany({ where: { transporteurId: { in: [carrierA.id, carrierB.id] } } }),
+      prisma.appareil.deleteMany({ where: { transporteurId: carrierA.id } }),
+      prisma.utilisateur.deleteMany({ where: { transporteurId: carrierA.id } }),
+      prisma.transporteur.deleteMany({ where: { id: { in: [carrierA.id, carrierB.id] } } }),
     ]);
     await prisma.utilisateur.delete({ where: { id: platformAdmin.id } });
   }

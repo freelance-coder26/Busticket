@@ -2,9 +2,10 @@
 
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { formatDate, formatGnf, simulateFare, translateApiError, validateCancellationReason } from "../../../shared/admin-utils.js";
-import { Button, DatePresets, Empty, Field, PageHeading, Pagination, Panel, PanelTitle, SelectField, Status, SwapIcon, Table, useDialogFocusTrap } from "./admin-ui";
+import { BusIcon, Button, ClockIcon, DatePresets, Empty, Field, PageHeading, Pagination, Panel, PanelTitle, SelectField, Status, SwapIcon, Table, TicketIcon, WalletIcon, useDialogFocusTrap } from "./admin-ui";
 import { useAdminContext } from "./admin-context";
-import type { Account, AuditEvent, Bus, Carrier, Data, Device, Line, RapportJournalierDetail, RapportJournalierResume, Sale, SaleDetail, Service, Stop, Tariff } from "./types";
+import { StatCard } from "./dashboard/Dashboard";
+import type { Account, AuditEvent, Bus, Carrier, Data, Device, Line, PlatformStats, RapportJournalierDetail, RapportJournalierResume, Sale, SaleDetail, Service, Stop, Tariff } from "./types";
 
 type Props = {
   page: string;
@@ -71,6 +72,7 @@ type Props = {
   loadSales: (pageNumber: number, from?: string, to?: string) => void;
   loadJournees: (pageNumber: number) => void;
   loadPageNumber: (pageNumber: number) => void;
+  loadPlateforme: (from?: string, to?: string) => void;
   saleDetail: SaleDetail | null;
   setSaleDetail: (sale: SaleDetail | null) => void;
   showSaleDetail: (id: string) => void;
@@ -199,7 +201,7 @@ export default function AdminFeaturePages() {
     simBoarding, setSimBoarding, simDestination, setSimDestination, simDirection, setSimDirection, simFare, setSimFare,
     today, salesFrom, setSalesFrom, salesTo, setSalesTo, salesPage, setSalesPage,
     salesBusId, setSalesBusId, salesLineId, setSalesLineId, salesReceiverId, setSalesReceiverId, salesStatus, setSalesStatus,
-    loadSales, loadJournees, loadPageNumber, saleDetail, setSaleDetail, showSaleDetail,
+    loadSales, loadJournees, loadPageNumber, loadPlateforme, saleDetail, setSaleDetail, showSaleDetail,
     rapportDetail, setRapportDetail, showRapportDetail,
   } = useAdminContext();
 
@@ -479,24 +481,53 @@ export default function AdminFeaturePages() {
     </>;
   }
 
-  if (page === "plateforme") return (
-    <>
-      <PageHeading eyebrow="MAGBANA" title="Espace plateforme" description="Gérez les transporteurs et leur compte principal. Chaque transporteur reste cloisonné côté serveur." />
-      <Panel><h2>Créer un transporteur</h2><form className="form-grid" onSubmit={onCarrierSubmit}>
-        <Field label="Nom du transporteur" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
-        <Field label="Nom du compte principal" value={form.nomPrincipal ?? ""} onChange={(event) => setValue("nomPrincipal", event.target.value)} required />
-        <Field label="Identifiant principal" value={form.loginPrincipal ?? ""} onChange={(event) => setValue("loginPrincipal", event.target.value)} required />
-        <Field label="Mot de passe (12 caractères minimum)" type="password" minLength={12} value={form.motDePassePrincipal ?? ""} onChange={(event) => setValue("motDePassePrincipal", event.target.value)} required />
-        <div className="form-actions"><Button type="submit" disabled={loading}>Créer le transporteur</Button></div>
-      </form></Panel>
-      <Panel><PanelTitle title="Transporteurs" count={carrierRows.length} />
-        {carrierRows.length === 0 ? <Empty /> : <Table><thead><tr><th>ORGANISATION</th><th>IDENTIFIANT</th><th>STATUT</th><th /></tr></thead><tbody>{carrierRows.map((carrier) => <tr key={carrier.id}>
-          <td><strong>{carrier.nom}</strong></td><td className="table-sub">{carrier.id}</td><td><Status active={carrier.actif} /></td>
-          <td><Button variant="quiet" onClick={() => requestConfirm(`Confirmer la ${carrier.actif ? "désactivation" : "activation"} de ${carrier.nom} ?`, () => void runAction(`/transporteurs/${carrier.id}`, "PATCH", { actif: !carrier.actif }, carrier.actif ? "Transporteur désactivé." : "Transporteur activé."))}>{carrier.actif ? "Désactiver" : "Activer"}</Button></td>
-        </tr>)}</tbody></Table>}
-      </Panel>
-    </>
-  );
+  if (page === "plateforme") {
+    const platformStats = data.stats as PlatformStats | undefined;
+    const statsByCarrier = new Map((platformStats?.transporteurs ?? []).map((row) => [row.id, row]));
+    return (
+      <>
+        <PageHeading eyebrow="MAGBANA" title="Espace plateforme" description="Gérez les transporteurs et leur compte principal. Chaque transporteur reste cloisonné côté serveur." />
+        <Panel className="filter-panel dashboard-filter">
+          <span className="filter-label">PÉRIODE</span>
+          <Field label="Du" type="date" value={salesFrom} onChange={(event) => setSalesFrom(event.target.value)} />
+          <Field label="Au" type="date" value={salesTo} onChange={(event) => setSalesTo(event.target.value)} />
+          <DatePresets onSelect={(newFrom, newTo) => { setSalesFrom(newFrom); setSalesTo(newTo); loadPlateforme(newFrom, newTo); }} />
+          <Button variant="quiet" onClick={() => loadPlateforme()} disabled={loading}>Actualiser ↻</Button>
+        </Panel>
+        {!platformStats ? <Panel><Empty>{loading ? "Chargement des indicateurs…" : "Les indicateurs ne sont pas disponibles."}</Empty></Panel> : (
+          <div className="stats-grid">
+            <StatCard label="Transporteurs actifs" value={platformStats.global.transporteursActifs.toString()} note="Sur l’ensemble de la plateforme" icon={<BusIcon />} tone="blue" />
+            <StatCard label="Recettes de la période" value={formatGnf(platformStats.global.recettesTotalesGnf)} note="Tous transporteurs confondus" icon={<WalletIcon />} tone="green" />
+            <StatCard label="Tickets vendus" value={platformStats.global.ticketsVendus.toLocaleString("fr-FR")} note="Ventes non annulées" icon={<TicketIcon />} tone="violet" />
+            <StatCard label="Services ouverts" value={platformStats.global.servicesOuverts.toString()} note="Actuellement, tous transporteurs" icon={<ClockIcon />} tone="gold" />
+          </div>
+        )}
+        <Panel><h2>Créer un transporteur</h2><form className="form-grid" onSubmit={onCarrierSubmit}>
+          <Field label="Nom du transporteur" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
+          <Field label="Nom du compte principal" value={form.nomPrincipal ?? ""} onChange={(event) => setValue("nomPrincipal", event.target.value)} required />
+          <Field label="Identifiant principal" value={form.loginPrincipal ?? ""} onChange={(event) => setValue("loginPrincipal", event.target.value)} required />
+          <Field label="Mot de passe (12 caractères minimum)" type="password" minLength={12} value={form.motDePassePrincipal ?? ""} onChange={(event) => setValue("motDePassePrincipal", event.target.value)} required />
+          <div className="form-actions"><Button type="submit" disabled={loading}>Créer le transporteur</Button></div>
+        </form></Panel>
+        <Panel><PanelTitle title="Transporteurs" count={carrierRows.length} />
+          {carrierRows.length === 0 ? <Empty /> : <Table><thead><tr><th>ORGANISATION</th><th>BUS ACTIFS</th><th>RECEVEURS ACTIFS</th><th>TICKETS</th><th>RECETTES</th><th>DERNIÈRE VENTE</th><th>ACTIVITÉ</th><th>STATUT</th><th /></tr></thead><tbody>{carrierRows.map((carrier) => {
+            const stats = statsByCarrier.get(carrier.id);
+            return <tr key={carrier.id}>
+              <td><strong>{carrier.nom}</strong><small className="table-sub">{carrier.id}</small></td>
+              <td>{stats?.busActifs ?? "—"}</td>
+              <td>{stats?.receveursActifs ?? "—"}</td>
+              <td>{stats?.tickets ?? "—"}</td>
+              <td>{stats ? formatGnf(stats.recettesGnf) : "—"}</td>
+              <td>{stats?.derniereVenteAt ? formatDate(stats.derniereVenteAt) : "Aucune vente"}</td>
+              <td>{!carrier.actif ? "—" : stats?.silencieux ? <span className="status status-warning">Silencieux</span> : <span className="status status-active">Actif</span>}</td>
+              <td><Status active={carrier.actif} /></td>
+              <td><Button variant="quiet" onClick={() => requestConfirm(`Confirmer la ${carrier.actif ? "désactivation" : "activation"} de ${carrier.nom} ?`, () => void runAction(`/transporteurs/${carrier.id}`, "PATCH", { actif: !carrier.actif }, carrier.actif ? "Transporteur désactivé." : "Transporteur activé."))}>{carrier.actif ? "Désactiver" : "Activer"}</Button></td>
+            </tr>;
+          })}</tbody></Table>}
+        </Panel>
+      </>
+    );
+  }
 
   return null;
 }

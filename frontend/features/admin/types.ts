@@ -92,6 +92,25 @@ export type AuditEvent = {
   apres: unknown;
 };
 export type Carrier = { id: string; nom: string; actif: boolean };
+// Vue consolidée multi-tenant (GET /transporteurs/stats, réservée ADMIN_PLATEFORME) : seule route de
+// l'API qui agrège à travers tous les transporteurs. « silencieux » = actif sans aucune vente sur la
+// période ; derniereVenteAt n'est, lui, jamais borné à la période (vrai signal d'activité).
+export type PlatformCarrierStats = {
+  id: string;
+  nom: string;
+  actif: boolean;
+  busActifs: number;
+  receveursActifs: number;
+  tickets: number;
+  recettesGnf: number;
+  derniereVenteAt: string | null;
+  silencieux: boolean;
+};
+export type PlatformStats = {
+  periode: { du: string; au: string };
+  global: { transporteursActifs: number; recettesTotalesGnf: number; ticketsVendus: number; servicesOuverts: number };
+  transporteurs: PlatformCarrierStats[];
+};
 export type Tariff = { id: string; montantGnf: number; dateEffet: string; createdAt: string };
 
 // Rapport journalier : instantané figé à la clôture de journée par le receveur (voir

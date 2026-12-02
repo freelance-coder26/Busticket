@@ -7,6 +7,7 @@ import { prisma } from "../db.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import { writeAudit } from "../services/audit.js";
+import { parseDateRange } from "../utils/date-range.js";
 import { HttpError } from "../utils/http-error.js";
 import { idSchema, nomSchema, parseBody } from "../utils/validation.js";
 
@@ -14,6 +15,62 @@ const router = Router();
 
 router.get("/transporteurs", authenticate, authorize("transporteurs"), async (_request, response) => {
   response.json({ transporteurs: await prisma.transporteur.findMany({ orderBy: { nom: "asc" } }) });
+});
+
+// Vue consolidée multi-tenant réservée à l'espace plateforme : seule route de l'API qui agrège
+// volontairement à travers tous les transporteurs (partout ailleurs, chaque route reste cloisonnée
+// par tenant, voir routes/shared.js). « Silencieux » signale un transporteur actif sans aucune vente
+// sur la période choisie ; « dernière vente » n'est, elle, jamais bornée à la période, pour rester un
+// vrai signal d'activité même quand la période choisie est en dehors de toute activité récente.
+router.get("/transporteurs/stats", authenticate, authorize("transporteurs"), async (request, response) => {
+  const range = parseDateRange(request.query, { defaultToToday: true });
+  if (!range) throw new HttpError(400, "La période doit utiliser des dates AAAA-MM-JJ valides.", "PERIODE_INVALIDE");
+  const { from, to, start, end } = range;
+  const activeSalesWhere = { vendueAtClient: { gte: start, lt: end }, annulation: null };
+
+  const [
+    transporteurs, salesByTransporteur, lastSaleByTransporteur,
+    activeBusByTransporteur, activeReceiverByTransporteur, openServicesByTransporteur,
+  ] = await prisma.$transaction([
+    prisma.transporteur.findMany({ orderBy: { nom: "asc" } }),
+    prisma.vente.groupBy({ by: ["transporteurId"], where: activeSalesWhere, _sum: { montantGnf: true }, _count: true }),
+    prisma.vente.groupBy({ by: ["transporteurId"], _max: { vendueAtClient: true } }),
+    prisma.bus.groupBy({ by: ["transporteurId"], where: { actif: true }, _count: true }),
+    prisma.utilisateur.groupBy({ by: ["transporteurId"], where: { role: "RECEVEUR", actif: true }, _count: true }),
+    prisma.service.groupBy({ by: ["transporteurId"], where: { statut: "OUVERT" }, _count: true }),
+  ]);
+
+  const salesMap = new Map(salesByTransporteur.map((row) => [row.transporteurId, { tickets: row._count, recettesGnf: row._sum.montantGnf ?? 0 }]));
+  const lastSaleMap = new Map(lastSaleByTransporteur.map((row) => [row.transporteurId, row._max.vendueAtClient]));
+  const activeBusMap = new Map(activeBusByTransporteur.map((row) => [row.transporteurId, row._count]));
+  const activeReceiverMap = new Map(activeReceiverByTransporteur.map((row) => [row.transporteurId, row._count]));
+  const openServicesMap = new Map(openServicesByTransporteur.map((row) => [row.transporteurId, row._count]));
+
+  const detail = transporteurs.map((transporteur) => {
+    const ventes = salesMap.get(transporteur.id) ?? { tickets: 0, recettesGnf: 0 };
+    return {
+      id: transporteur.id,
+      nom: transporteur.nom,
+      actif: transporteur.actif,
+      busActifs: activeBusMap.get(transporteur.id) ?? 0,
+      receveursActifs: activeReceiverMap.get(transporteur.id) ?? 0,
+      tickets: ventes.tickets,
+      recettesGnf: ventes.recettesGnf,
+      derniereVenteAt: lastSaleMap.get(transporteur.id)?.toISOString() ?? null,
+      silencieux: transporteur.actif && ventes.tickets === 0,
+    };
+  });
+
+  response.json({
+    periode: { du: from, au: to },
+    global: {
+      transporteursActifs: transporteurs.filter((transporteur) => transporteur.actif).length,
+      recettesTotalesGnf: detail.reduce((total, row) => total + row.recettesGnf, 0),
+      ticketsVendus: detail.reduce((total, row) => total + row.tickets, 0),
+      servicesOuverts: [...openServicesMap.values()].reduce((total, count) => total + count, 0),
+    },
+    transporteurs: detail,
+  });
 });
 router.post("/transporteurs", authenticate, authorize("transporteurs"), async (request, response) => {
   const input = parseBody(z.object({

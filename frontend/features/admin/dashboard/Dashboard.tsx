@@ -56,7 +56,7 @@ function BreakdownPanel({ title, rows, label }: { title: string; rows: ReportGro
   );
 }
 
-function StatCard({ label, value, note, icon, tone, trend }: {
+export function StatCard({ label, value, note, icon, tone, trend }: {
   label: string;
   value: string;
   note: string;

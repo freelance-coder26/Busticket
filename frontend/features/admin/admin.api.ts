@@ -7,6 +7,7 @@ import type {
   Data,
   Device,
   Line,
+  PlatformStats,
   RapportJournalierDetail,
   RapportJournalierResume,
   Report,
@@ -131,7 +132,12 @@ export async function loadAdminPage({
   }
 
   if (page === "plateforme") {
-    return apiRequest<{ transporteurs: Carrier[] }>("/transporteurs");
+    const query = new URLSearchParams({ du: from, au: to });
+    const [carriersResult, stats] = await Promise.all([
+      apiRequest<{ transporteurs: Carrier[] }>("/transporteurs"),
+      apiRequest<PlatformStats>(`/transporteurs/stats?${query.toString()}`),
+    ]);
+    return { ...carriersResult, stats };
   }
 
   const route = page === "lignes" ? "lignes" : page;
