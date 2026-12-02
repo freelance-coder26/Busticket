@@ -144,14 +144,16 @@ test("espace refuse un rôle qui ne correspond pas, avant même d'émettre un je
   try {
     // Un compte transporteur refusé sur l'espace plateforme, et réciproquement : aucun cookie de
     // renouvellement n'est posé (pas de Set-Cookie), donc aucun jeton n'a été émis avant le refus.
+    // Le message est volontairement identique à un échec d'identifiants (voir backend/src/routes/auth.js)
+    // pour ne pas transformer ce point de connexion en oracle de validation de mot de passe.
     const ownerOnPlatform = await login(owner, "plateforme");
-    assert.equal(ownerOnPlatform.status, 403);
-    assert.equal((await ownerOnPlatform.json()).code, "ESPACE_INVALIDE");
+    assert.equal(ownerOnPlatform.status, 401);
+    assert.equal((await ownerOnPlatform.json()).code, "IDENTIFIANTS_INVALIDES");
     assert.equal(ownerOnPlatform.headers.get("set-cookie"), null);
 
     const adminOnStandard = await login(platformAdmin, "standard");
-    assert.equal(adminOnStandard.status, 403);
-    assert.equal((await adminOnStandard.json()).code, "ESPACE_INVALIDE");
+    assert.equal(adminOnStandard.status, 401);
+    assert.equal((await adminOnStandard.json()).code, "IDENTIFIANTS_INVALIDES");
     assert.equal(adminOnStandard.headers.get("set-cookie"), null);
 
     // Le bon espace pour le bon rôle continue de fonctionner normalement.

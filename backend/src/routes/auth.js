@@ -17,7 +17,8 @@ const loginSchema = z.object({
   motDePasse: z.string().min(1).max(200),
   // Facultatif : l'espace de connexion attendu par la page qui appelle (voir app/page.tsx et
   // app/plateforme/page.tsx côté frontend). Permet de refuser un rôle qui ne correspond pas à l'espace
-  // AVANT d'émettre des jetons, plutôt que de les délivrer puis de les ignorer côté client.
+  // AVANT d'émettre des jetons, plutôt que de les délivrer puis de les ignorer côté client — avec le
+  // même message générique qu'un échec d'identifiants (voir plus bas).
   espace: z.enum(["plateforme", "standard"]).optional(),
 }).strict();
 const REFRESH_TTL_MS = REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
@@ -45,11 +46,14 @@ router.post("/login", async (request, response) => {
   }))) {
     throw new HttpError(401, "Identifiants incorrects.", "IDENTIFIANTS_INVALIDES");
   }
-  if (input.espace === "plateforme" && user.role !== "ADMIN_PLATEFORME") {
-    throw new HttpError(403, "Ce compte n'est pas un compte plateforme.", "ESPACE_INVALIDE");
-  }
-  if (input.espace === "standard" && user.role === "ADMIN_PLATEFORME") {
-    throw new HttpError(403, "Les comptes plateforme se connectent depuis l'espace plateforme.", "ESPACE_INVALIDE");
+  // Message volontairement identique à l'échec d'identifiants : préciser la nature du refus révélerait
+  // qu'un login/mot de passe donné est valide pour le rôle plateforme (ou l'inverse), ce qui transformerait
+  // ce point de connexion en oracle de validation de mot de passe pour les comptes à fort privilège.
+  if (
+    (input.espace === "plateforme" && user.role !== "ADMIN_PLATEFORME") ||
+    (input.espace === "standard" && user.role === "ADMIN_PLATEFORME")
+  ) {
+    throw new HttpError(401, "Identifiants incorrects.", "IDENTIFIANTS_INVALIDES");
   }
 
   const tokens = await prisma.$transaction((transaction) => createTokenPair(transaction, user));
