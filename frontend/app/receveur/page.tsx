@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { Network } from "@capacitor/network";
 import { buildPriceButtons, calculateFareByTroncons } from "../../../shared/fare.js";
 import { formatGnf } from "../../../shared/admin-utils.js";
@@ -182,6 +183,10 @@ function donneesTicket(
 
 export default function ReceiverPage() {
   const router = useRouter();
+  // Hors app Android (navigateur ordinaire), getReceiverStore() retombe sur MemoryReceiverStore : rien
+  // n'est persisté, tout est perdu au moindre rechargement. Ça reste utile en développement, mais le
+  // receveur doit le savoir avant de vendre des tickets dans ce contexte.
+  const isNativeApp = Capacitor.isNativePlatform();
   const [session, setCurrentSession] = useState<ReceiverSession | null>(null);
   const [store, setStore] = useState<ReceiverStore | null>(null);
   const [config, setConfig] = useState<Configuration | null>(null);
@@ -826,6 +831,12 @@ export default function ReceiverPage() {
       onSync={() => void syncNow()}
       onSignOut={() => void signOut()}
     >
+      {!isNativeApp && (
+        <div className="receiver-alert" role="alert">
+          Mode navigateur : rien n’est enregistré de façon durable ici (ventes perdues au rechargement).
+          Utilisez l’application Android pour vendre de vrais tickets.
+        </div>
+      )}
       {(error || notice) && (
         <div className="receiver-banner-stack">
           {error && <div className="receiver-alert" role="alert">{error}<button onClick={() => setError("")} aria-label="Fermer">×</button></div>}
