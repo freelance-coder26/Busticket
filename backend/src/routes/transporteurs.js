@@ -2,6 +2,7 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { invalidateTransporteurActifCache } from "../config/transporteur-actif-cache.js";
 import { prisma } from "../db.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
@@ -66,6 +67,9 @@ router.patch("/transporteurs/:id", authenticate, authorize("transporteurs"), asy
     });
     return after;
   });
+  // Un transporteur (dés)activé doit couper ou rendre l'accès à ses comptes immédiatement : le cache
+  // lu par authenticate() (voir config/transporteur-actif-cache.js) ne doit pas retenir l'ancien état.
+  invalidateTransporteurActifCache(id);
   response.json({ transporteur: result });
 });
 
