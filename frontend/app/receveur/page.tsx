@@ -2,135 +2,25 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { Network } from "@capacitor/network";
 import { buildPriceButtons, calculateFareByTroncons } from "../../../shared/fare.js";
 import { formatGnf } from "../../../shared/admin-utils.js";
 import { apiRequest, clearSession, getSession } from "../../services/api.js";
 import { getReceiverStore } from "../../features/receiver/sqlite-receiver-store.js";
 import { printerService } from "../../features/receiver/printer/printer-service.js";
+import { useReceiverPrinter } from "../../features/receiver/useReceiverPrinter";
+import ReceiverPrinterPanel from "../../features/receiver/ReceiverPrinterPanel";
+import JourneesEcran from "../../features/receiver/JourneesEcran";
+import HistoriqueEcran from "../../features/receiver/HistoriqueEcran";
 import { construireTicket } from "../../features/receiver/ticket/construireTicket.js";
 import { dateAffichageConakry, heureAffichageConakry } from "../../features/receiver/ticket/jour-conakry.js";
 import TicketPreview from "../../features/receiver/ticket/TicketPreview";
 import ReceiverShell, { type ReceiverPage } from "../../features/receiver/ReceiverShell";
-
-type Stop = { id: string; nom: string; position: number };
-type Terminus = { sens: "ALLER" | "RETOUR"; nom: string };
-type LigneDisponible = { id: string; nom: string; actif: boolean; reperes: Stop[]; termini: Terminus[] };
-type ReceiverSession = {
-  utilisateur: { id: string; nom: string; login: string; role: string; transporteurId: string | null };
-  accessToken: string;
-};
-type Configuration = {
-  service: {
-    id: string;
-    statut: "OUVERT" | "TERMINE" | "CLOTURE";
-    sens: "ALLER" | "RETOUR";
-    debutAt: string;
-    bus: { id: string; code: string; nom: string };
-    // terminus est dérivé côté serveur des repères + du sens (voir backend/src/routes/services.js) :
-    // aucune nouvelle colonne, les repères eux-mêmes ne servent plus qu'à l'affichage du terminus
-    // et à un usage GPS/admin futur (voir livraison, « devenu inutilisé »).
-    ligne: { nom: string; reperes: Stop[]; terminus: string | null };
-    receveur: { id: string; nom: string; login: string };
-    transporteur?: { nom: string };
-    appareil: { id: string; prefixeTicket: string } | null;
-  };
-  tarif: { montantGnf: number };
-  // Nombre de boutons de prix (1 à N tronçons) : un paramètre serveur, jamais codé en dur ici.
-  maxTroncons: number;
-};
-type DonneesVente = {
-  clientVenteId: string;
-  numeroTicket: string;
-  serviceId: string;
-  appareilId: string;
-  busCode: string;
-  troncons: number;
-  prixUnitaireGnf: number;
-  montantGnf: number;
-  vendueAtClient: string;
-  duplicataCount: number;
-};
-type StoredSale = {
-  data: DonneesVente;
-  status: "PENDING" | "SYNCED" | "REJECTED";
-  message: string | null;
-  serverResult?: { ecartHorlogeImportant?: boolean; ecartHorlogeMs?: number } | null;
-  duplicateCount?: number;
-};
-type NewSaleInput = {
-  clientVenteId: string;
-  serviceId: string;
-  appareilId: string;
-  busCode: string;
-  troncons: number;
-  prixUnitaireGnf: number;
-  montantGnf: number;
-  vendueAtClient: string;
-};
-type ReceiverStore = {
-  listConfigurations(): Promise<Configuration[]>;
-  getConfiguration(serviceId: string): Promise<Configuration | null>;
-  saveConfiguration(configuration: Configuration): Promise<void>;
-  getSales(serviceId?: string): Promise<StoredSale[]>;
-  getPendingSales(): Promise<unknown[]>;
-  countUnsyncedSales(serviceId: string): Promise<number>;
-  createSale(input: NewSaleInput): Promise<StoredSale>;
-  retrySale(clientVenteId: string): Promise<void>;
-  recordDuplicatePrint(clientVenteId: string): Promise<number>;
-  peekNextTicketNumber(busCode: string, vendueAtClient: string): Promise<{ jour: string; compteur: string; numeroTicket: string }>;
-  saveRapportJournalier(rapport: RapportJournalier): Promise<void>;
-  getLatestRapportJournalier(): Promise<RapportJournalier | null>;
-};
-// Une ligne du compte de clôture : « 2 000 x 12 = 24 000 », voir backend/src/services/services.js
-// (ticketsParPrixDuService), toujours recalculée à partir des tickets enregistrés, jamais saisie.
-type TicketsParPrixLigne = { montantGnf: number; tickets: number; sousTotalGnf: number };
-// Ce que l'écran de compte affiche avant confirmation (GET /services/:id/compte-cloture) : lecture
-// seule, rejouable sans effet de bord tant que la clôture n'est pas confirmée.
-type CompteCloture = { ticketsParPrix: TicketsParPrixLigne[]; totalAttenduGnf: number };
-// Détail figé d'un trajet dans le rapport journalier (voir RapportJournalier.trajets côté backend).
-type TrajetRapport = {
-  serviceId: string;
-  ligneNom: string;
-  terminus: string | null;
-  sens: "ALLER" | "RETOUR";
-  debutAt: string;
-  finAt: string | null;
-  ticketsParPrix: TicketsParPrixLigne[];
-  totalAttenduGnf: number;
-  especesCompteesGnf: number;
-  ecartGnf: number;
-};
-// Instantané figé d'une journée (voir backend/prisma/schema.prisma, modèle RapportJournalier) : une
-// fois reçu, plus jamais recalculé côté client, même affiché à nouveau depuis le cache hors ligne.
-type RapportJournalier = {
-  id: string;
-  dateJour: string;
-  receveurNomSnapshot: string;
-  busCodeSnapshot: string;
-  nombreTrajets: number;
-  totalTickets: number;
-  totalAttenduGnf: number;
-  totalEspecesCompteesGnf: number;
-  totalEcartGnf: number;
-  ticketsParPrix: TicketsParPrixLigne[];
-  trajets: TrajetRapport[];
-};
-// Réponse de GET /journees/etat : ce que l'écran « Clôturer la journée » affiche pour activer ou non
-// son bouton (voir backend/src/services/journees.js, etatJournee).
-type EtatJournee = { peutCloturer: boolean; code: string | null; raison: string | null; dateJour: string | null; trajetsEligibles: number };
-// Ce que l'écran de vente prépare après un appui sur un bouton de prix, avant toute validation :
-// rien n'est encore enregistré ni consommé (voir cahier des charges, section APERÇU DU TICKET). Le
-// numéro affiché est un numéro provisoire (peekNextTicketNumber, lecture seule) : il n'est fixé
-// pour de vrai que dans la transaction atomique de createSale, à la validation.
-type VenteEnPreparation = {
-  troncons: number;
-  montantGnf: number;
-  vendueAtClient: string;
-  numeroTicketProvisoire: string;
-  jour: string;
-  compteur: string;
-};
+import type {
+  CompteCloture, Configuration, EtatJournee, LigneDisponible, RapportJournalier,
+  ReceiverSession, ReceiverStore, StoredSale, TicketsParPrixLigne, VenteEnPreparation,
+} from "../../features/receiver/types";
 
 // Le numéro de ticket est {codeBus}-{AAAAMMJJ}-{compteur sur 4 chiffres}. Le compteur est toujours
 // exactement 4 chiffres en fin de chaîne et le jour les 8 chiffres juste avant : on les retrouve
@@ -140,14 +30,6 @@ function extraireJourEtCompteur(numeroTicket: string) {
 }
 
 const newUuid = () => globalThis.crypto.randomUUID();
-const printerStateLabels: Record<string, string> = {
-  DISCONNECTED: "Déconnectée",
-  SCANNING: "Recherche en cours…",
-  CONNECTING: "Connexion…",
-  CONNECTED: "Connectée",
-  PRINTING: "Impression…",
-  ERROR: "Erreur imprimante",
-};
 
 // Source unique des champs du ticket (construireTicket.js produit le contenu, celui-ci ne fait que
 // rassembler les données depuis la configuration locale et une vente, qu'elle soit déjà enregistrée
@@ -182,6 +64,10 @@ function donneesTicket(
 
 export default function ReceiverPage() {
   const router = useRouter();
+  // Hors app Android (navigateur ordinaire), getReceiverStore() retombe sur MemoryReceiverStore : rien
+  // n'est persisté, tout est perdu au moindre rechargement. Ça reste utile en développement, mais le
+  // receveur doit le savoir avant de vendre des tickets dans ce contexte.
+  const isNativeApp = Capacitor.isNativePlatform();
   const [session, setCurrentSession] = useState<ReceiverSession | null>(null);
   const [store, setStore] = useState<ReceiverStore | null>(null);
   const [config, setConfig] = useState<Configuration | null>(null);
@@ -207,23 +93,12 @@ export default function ReceiverPage() {
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [printerStatus, setPrinterStatus] = useState<{
-    state: string;
-    deviceName: string | null;
-    target: { serviceUuid: string; characteristicUuid: string; writeMode: string } | null;
-    message: string | null;
-  }>(printerService.getState());
-  const [printerDevices, setPrinterDevices] = useState<Array<{ deviceId: string; name: string }>>([]);
-  const [printerTargets, setPrinterTargets] = useState<Array<{
-    serviceUuid: string;
-    characteristicUuid: string;
-    writeMode: string;
-  }>>([]);
-  const [paperWidthMm, setPaperWidthMm] = useState<58 | 80>(58);
-  const [printerBusy, setPrinterBusy] = useState(false);
-  const [printerError, setPrinterError] = useState("");
   const syncRef = useRef<() => void>(() => {});
-  const printerDetailsRef = useRef<HTMLDetailsElement>(null);
+  const {
+    printerStatus, printerDevices, printerTargets, paperWidthMm, setPaperWidthMm,
+    printerBusy, setPrinterBusy, printerError, setPrinterError, printerDetailsRef,
+    searchPrinters, connectPrinter, reconnectPrinter, disconnectPrinter, testPrint,
+  } = useReceiverPrinter(setNotice);
   // Protection supplémentaire contre un double appui sur « Valider » : au-delà du bouton désactivé
   // pendant l'enregistrement, cette référence empêche un second appel de createSale de partir avant
   // que l'état React n'ait eu le temps de se mettre à jour.
@@ -283,24 +158,12 @@ export default function ReceiverPage() {
     syncRef.current = () => { void syncNow(); };
   });
 
-  useEffect(() => {
-    return printerService.subscribe(setPrinterStatus);
-  }, []);
-
   // La clôture de journée exige le serveur : on rafraîchit son état chaque fois que la page
   // « Journées » redevient visible et que la connexion revient (l'état indique lui-même si un trajet
   // encore ouvert empêche la clôture, voir backend/src/services/journees.js, etatJournee).
   useEffect(() => {
     if (page === "journees" && online) void chargerEtatJournee();
   }, [page, online]);
-
-  // Le panneau imprimante est repliable, mais une erreur doit rester visible même s'il a été replié :
-  // on force son ouverture quand une nouvelle erreur apparaît, sans empêcher l'utilisateur de le replier ensuite.
-  useEffect(() => {
-    if ((printerError || printerStatus.message) && printerDetailsRef.current) {
-      printerDetailsRef.current.open = true;
-    }
-  }, [printerError, printerStatus.message]);
 
   async function chargerLignes() {
     try {
@@ -522,75 +385,6 @@ export default function ReceiverPage() {
     }
   }
 
-  async function searchPrinters() {
-    setPrinterBusy(true);
-    setPrinterError("");
-    setPrinterDevices([]);
-    try {
-      const devices = await printerService.scan();
-      setPrinterDevices(devices);
-      if (!devices.length) setNotice("Aucune imprimante BLE détectée. Vérifiez qu’elle est allumée et à proximité.");
-    } catch (printerRequestError) {
-      setPrinterError(printerRequestError instanceof Error ? printerRequestError.message : "Recherche Bluetooth impossible.");
-    } finally {
-      setPrinterBusy(false);
-    }
-  }
-
-  async function connectPrinter(device: { deviceId: string; name: string }) {
-    setPrinterBusy(true);
-    setPrinterError("");
-    try {
-      const targets = await printerService.connect(device);
-      setPrinterTargets(targets);
-      setNotice(`Imprimante connectée : ${device.name}.`);
-    } catch (printerRequestError) {
-      setPrinterError(printerRequestError instanceof Error ? printerRequestError.message : "Connexion à l’imprimante impossible.");
-    } finally {
-      setPrinterBusy(false);
-    }
-  }
-
-  async function reconnectPrinter() {
-    setPrinterBusy(true);
-    setPrinterError("");
-    try {
-      const targets = await printerService.reconnect();
-      setPrinterTargets(targets);
-      setNotice(`Imprimante reconnectée : ${printerService.getState().deviceName}.`);
-    } catch (printerRequestError) {
-      setPrinterError(printerRequestError instanceof Error ? printerRequestError.message : "Reconnexion impossible.");
-    } finally {
-      setPrinterBusy(false);
-    }
-  }
-
-  async function disconnectPrinter() {
-    setPrinterBusy(true);
-    setPrinterError("");
-    try {
-      await printerService.disconnect();
-      setPrinterTargets([]);
-    } catch (printerRequestError) {
-      setPrinterError(printerRequestError instanceof Error ? printerRequestError.message : "Déconnexion impossible.");
-    } finally {
-      setPrinterBusy(false);
-    }
-  }
-
-  async function testPrint() {
-    setPrinterBusy(true);
-    setPrinterError("");
-    try {
-      await printerService.testPrint(paperWidthMm);
-      setNotice("Données de test envoyées. Vérifiez le ticket sur papier.");
-    } catch (printerRequestError) {
-      setPrinterError(printerRequestError instanceof Error ? printerRequestError.message : "Test d’impression impossible.");
-    } finally {
-      setPrinterBusy(false);
-    }
-  }
-
   async function reprintSale(sale: StoredSale) {
     if (!store || !config) return;
     setPrinterBusy(true);
@@ -616,6 +410,13 @@ export default function ReceiverPage() {
     } finally {
       setPrinterBusy(false);
     }
+  }
+
+  // Relance la synchronisation d'une vente refusée, depuis l'historique du trajet (voir HistoriqueEcran.tsx).
+  async function retrySaleFromHistorique(sale: StoredSale) {
+    if (!store || !config) return;
+    await store.retrySale(sale.data.clientVenteId);
+    await reloadSales(config.service.id);
   }
 
   async function choisirPrix(troncons: number) {
@@ -711,101 +512,23 @@ export default function ReceiverPage() {
 
   if (!session) return <main className="loading-screen">Chargement…</main>;
 
-  // Pastille compacte « • Imprimante » (voir maquette) : repliée, elle n'affiche que l'état ; dépliée,
-  // elle donne accès à la recherche/connexion Bluetooth sans occuper d'espace le reste du temps.
   const printerPanel = (
-    <details ref={printerDetailsRef} className="receiver-card receiver-printer-card">
-      <summary className="receiver-printer-heading">
-        <span className={`receiver-printer-state state-${printerStatus.state.toLowerCase()}`}>
-          Imprimante · {printerStateLabels[printerStatus.state] ?? printerStatus.state}
-        </span>
-        <svg className="receiver-printer-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M6 9l6 6 6-6" />
-        </svg>
-      </summary>
-      <p className="muted">
-        {printerStatus.deviceName
-          ? `Appareil : ${printerStatus.deviceName}`
-          : "Aucune imprimante connectée."}
-      </p>
-      {!printerService.isAvailable() ? (
-        <p className="receiver-empty">Le Bluetooth est disponible dans l’application Android, pas dans le navigateur.</p>
-      ) : (
-        <>
-          <label className="field receiver-printer-width">
-            Largeur du papier (test uniquement)
-            <select value={paperWidthMm} onChange={(event) => setPaperWidthMm(event.target.value === "80" ? 80 : 58)}>
-              <option value={58}>58 mm</option>
-              <option value={80}>80 mm</option>
-            </select>
-          </label>
-          <div className="receiver-printer-actions">
-            <button className="button button-quiet" onClick={() => void searchPrinters()} disabled={printerBusy}>
-              {printerStatus.state === "SCANNING" ? "Recherche…" : "Rechercher"}
-            </button>
-            {printerStatus.state !== "CONNECTED" && (
-              <button className="button button-quiet" onClick={() => void reconnectPrinter()} disabled={printerBusy}>
-                Reconnecter
-              </button>
-            )}
-            <button className="button button-primary" onClick={() => void testPrint()} disabled={printerBusy || printerStatus.state !== "CONNECTED"}>
-              Tester l’impression
-            </button>
-            {printerStatus.state === "CONNECTED" && (
-              <button className="button button-quiet" onClick={() => void disconnectPrinter()} disabled={printerBusy}>
-                Déconnecter
-              </button>
-            )}
-          </div>
-          {printerTargets.length > 1 && (
-            <label className="field receiver-printer-width">
-              Canal d’écriture
-              <select
-                value={printerStatus.target
-                  ? `${printerStatus.target.serviceUuid}/${printerStatus.target.characteristicUuid}`
-                  : ""}
-                title={printerStatus.target ? `${printerStatus.target.serviceUuid} / ${printerStatus.target.characteristicUuid}` : undefined}
-                onChange={(event) => {
-                  const target = printerTargets.find((candidate) =>
-                    `${candidate.serviceUuid}/${candidate.characteristicUuid}` === event.target.value);
-                  if (!target) return;
-                  try {
-                    printerService.selectTarget(target);
-                    setPrinterError("");
-                  } catch (selectionError) {
-                    setPrinterError(selectionError instanceof Error ? selectionError.message : "Canal d’écriture invalide.");
-                  }
-                }}
-              >
-                {printerTargets.map((target, index) => (
-                  <option key={`${target.serviceUuid}/${target.characteristicUuid}`} value={`${target.serviceUuid}/${target.characteristicUuid}`}>
-                    Canal {index + 1} ({target.writeMode === "WITH_RESPONSE" ? "avec réponse" : "sans réponse"})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {printerDevices.length > 0 && (
-            <div className="receiver-service-list">
-              {printerDevices.map((device) => (
-                <button
-                  key={device.deviceId}
-                  className="receiver-service-option"
-                  onClick={() => void connectPrinter(device)}
-                  disabled={printerBusy}
-                >
-                  <strong>{device.name}</strong>
-                  <span>Connecter cette imprimante BLE</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </>
-      )}
-      {(printerError || printerStatus.message) && (
-        <p className="receiver-printer-error" role="alert">{printerError || printerStatus.message}</p>
-      )}
-    </details>
+    <ReceiverPrinterPanel
+      printerDetailsRef={printerDetailsRef}
+      printerStatus={printerStatus}
+      printerDevices={printerDevices}
+      printerTargets={printerTargets}
+      paperWidthMm={paperWidthMm}
+      setPaperWidthMm={setPaperWidthMm}
+      printerBusy={printerBusy}
+      printerError={printerError}
+      setPrinterError={setPrinterError}
+      searchPrinters={searchPrinters}
+      connectPrinter={connectPrinter}
+      reconnectPrinter={reconnectPrinter}
+      disconnectPrinter={disconnectPrinter}
+      testPrint={testPrint}
+    />
   );
 
   return (
@@ -826,6 +549,12 @@ export default function ReceiverPage() {
       onSync={() => void syncNow()}
       onSignOut={() => void signOut()}
     >
+      {!isNativeApp && (
+        <div className="receiver-alert" role="alert">
+          Mode navigateur : rien n’est enregistré de façon durable ici (ventes perdues au rechargement).
+          Utilisez l’application Android pour vendre de vrais tickets.
+        </div>
+      )}
       {(error || notice) && (
         <div className="receiver-banner-stack">
           {error && <div className="receiver-alert" role="alert">{error}<button onClick={() => setError("")} aria-label="Fermer">×</button></div>}
@@ -834,66 +563,24 @@ export default function ReceiverPage() {
       )}
 
       {page === "journees" ? (
-        rapportAffiche ? (
-          <section className="receiver-card">
-            <h2>Rapport journalier</h2>
-            <p className="muted">
-              {dateAffichageConakry(rapportAffiche.dateJour)} · Bus {rapportAffiche.busCodeSnapshot} · {rapportAffiche.receveurNomSnapshot}
-            </p>
-            {rapportAffiche.trajets.map((trajet) => (
-              <article key={trajet.serviceId} className="receiver-rapport-trajet">
-                <strong>{trajet.ligneNom} - {trajet.terminus ?? "—"}</strong>
-                <span>{heureAffichageConakry(trajet.debutAt)} → {trajet.finAt ? heureAffichageConakry(trajet.finAt) : "—"}</span>
-                <ul>
-                  {trajet.ticketsParPrix.map((ligne) => (
-                    <li key={ligne.montantGnf}>{formatGnf(ligne.montantGnf)} × {ligne.tickets} = {formatGnf(ligne.sousTotalGnf)}</li>
-                  ))}
-                </ul>
-                <span>Attendu {formatGnf(trajet.totalAttenduGnf)} · Compté {formatGnf(trajet.especesCompteesGnf)} · Écart {formatGnf(trajet.ecartGnf)}</span>
-              </article>
-            ))}
-            <div className="receiver-metrics">
-              <div><span>Tickets</span><strong>{rapportAffiche.totalTickets}</strong></div>
-              <div><span>Attendu</span><strong>{formatGnf(rapportAffiche.totalAttenduGnf)}</strong></div>
-              <div><span>Compté</span><strong>{formatGnf(rapportAffiche.totalEspecesCompteesGnf)}</strong></div>
-              <div><span>Écart</span><strong>{formatGnf(rapportAffiche.totalEcartGnf)}</strong></div>
-            </div>
-            <button className="receiver-link" onClick={() => setRapportAffiche(null)}>Fermer</button>
-          </section>
-        ) : (
-          <section className="receiver-card receiver-end-day">
-            <h2>Clôturer la journée</h2>
-            {!online ? (
-              <p className="receiver-empty">Connexion nécessaire pour clôturer la journée.</p>
-            ) : etatJournee?.peutCloturer ? (
-              <>
-                <p className="muted">
-                  {etatJournee.trajetsEligibles} trajet(s) clôturé(s) en attente pour le {dateAffichageConakry(etatJournee.dateJour as string)}.
-                </p>
-                <button className="button button-primary receiver-main-action" onClick={() => void clotureJournee()} disabled={loading}>
-                  {loading ? "Clôture…" : "Clôturer la journée"}
-                </button>
-              </>
-            ) : (
-              <p className="receiver-empty">{etatJournee?.raison ?? "Chargement…"}</p>
-            )}
-            <button className="receiver-link" onClick={() => void voirDernierRapport()}>Voir le dernier rapport</button>
-          </section>
-        )
+        <JourneesEcran
+          rapportAffiche={rapportAffiche}
+          etatJournee={etatJournee}
+          online={online}
+          loading={loading}
+          onCloturerJournee={() => void clotureJournee()}
+          onVoirDernierRapport={() => void voirDernierRapport()}
+          onFermerRapport={() => setRapportAffiche(null)}
+        />
       ) : page === "historique" ? (
-        <section className="receiver-card">
-          {currentSales.length ? <div className="receiver-history">{currentSales.map((sale) => (
-            <article key={sale.data.clientVenteId}>
-              <div><strong>{sale.data.numeroTicket}</strong><span>{new Date(sale.data.vendueAtClient).toLocaleString("fr-FR")}</span></div>
-              <div><strong>{formatGnf(sale.data.montantGnf)}</strong><span>{sale.data.troncons} tronçon(s)</span><span>{sale.status === "SYNCED" ? "Synchronisée" : sale.status === "REJECTED" ? `Refusée : ${sale.message}` : "En attente"}</span></div>
-              {sale.serverResult?.ecartHorlogeImportant && <p className="receiver-warning">Horloge décalée de {Math.round((sale.serverResult.ecartHorlogeMs ?? 0) / 1000)} s à la synchronisation.</p>}
-              {sale.status === "REJECTED" && <button className="receiver-link" onClick={async () => { if (!store || !config) return; await store.retrySale(sale.data.clientVenteId); await reloadSales(config.service.id); }}>Réessayer la synchronisation</button>}
-              <button className="receiver-link" onClick={() => void reprintSale(sale)} disabled={printerBusy || printerStatus.state !== "CONNECTED"}>
-                Réimprimer en DUPLICATA{sale.duplicateCount ? ` (${sale.duplicateCount})` : ""}
-              </button>
-            </article>
-          ))}</div> : <p className="receiver-empty">Aucune vente enregistrée pour {config ? "ce trajet" : "le moment (aucun trajet en cours)"}.</p>}
-        </section>
+        <HistoriqueEcran
+          currentSales={currentSales}
+          hasConfig={Boolean(config)}
+          printerBusy={printerBusy}
+          printerConnected={printerStatus.state === "CONNECTED"}
+          onRetrySale={(sale) => void retrySaleFromHistorique(sale)}
+          onReprintSale={(sale) => void reprintSale(sale)}
+        />
       ) : !config ? (
         <section className="receiver-card receiver-open-trajet">
           <h1>Ouvrir un trajet</h1>

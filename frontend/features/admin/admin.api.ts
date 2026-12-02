@@ -110,10 +110,12 @@ export async function loadAdminPage({
   }
 
   if (page === "journees") {
-    const query = new URLSearchParams();
+    // page/limit étaient absents jusqu'ici : la route backend retombait toujours sur sa page 1 par
+    // défaut (31 résultats), sans aucun moyen de voir les journées plus anciennes au-delà.
+    const query = new URLSearchParams({ page: String(pageNumber), limit: "50" });
     if (busId) query.set("busId", busId);
     if (receiverId) query.set("receveurId", receiverId);
-    const payload = await apiRequest<{ rapports: RapportJournalierResume[]; total: number }>(`/journees?${query.toString()}`);
+    const payload = await apiRequest<{ rapports: RapportJournalierResume[]; page: number; limite: number; total: number }>(`/journees?${query.toString()}`);
     if (role === "TRANSPORTEUR" || role === "GESTIONNAIRE") {
       const [busResult, userResult] = await Promise.all([
         apiRequest<{ bus: Bus[] }>("/bus"),
@@ -133,13 +135,21 @@ export async function loadAdminPage({
   }
 
   const route = page === "lignes" ? "lignes" : page;
-  const result = await apiRequest<Record<string, unknown>>(`/${route}`);
   const key = page === "bus" ? "bus"
     : page === "lignes" ? "lignes"
       : page === "utilisateurs" ? "utilisateurs"
         : page === "appareils" ? "appareils"
           : "services";
+  // Ces quatre listes principales sont paginées côté serveur (voir backend/src/routes/*.js) : les
+  // appels « dropdown » plus bas (availableBuses, availableLines...) restent volontairement non
+  // paginés, la limite par défaut de 100 leur suffit tant que le parc reste à cette échelle.
+  const paginatedListPages = new Set(["bus", "lignes", "utilisateurs", "appareils"]);
+  const query = paginatedListPages.has(page)
+    ? `?${new URLSearchParams({ page: String(pageNumber), limit: "100" }).toString()}`
+    : "";
+  const result = await apiRequest<Record<string, unknown>>(`/${route}${query}`);
   const payload: Data = { [key]: result[key] };
+  if (paginatedListPages.has(page)) payload.total = result.total;
 
   // Le tarif par tronçon est affiché sur la page "lignes" (voir shared/admin-utils.js) mais reste une
   // route à part et réservée au TRANSPORTEUR côté serveur (backend/src/config/business.js) : on ne la

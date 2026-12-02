@@ -15,6 +15,10 @@ const router = Router();
 const loginSchema = z.object({
   login: z.string().trim().min(1).max(120),
   motDePasse: z.string().min(1).max(200),
+  // Facultatif : l'espace de connexion attendu par la page qui appelle (voir app/page.tsx et
+  // app/plateforme/page.tsx côté frontend). Permet de refuser un rôle qui ne correspond pas à l'espace
+  // AVANT d'émettre des jetons, plutôt que de les délivrer puis de les ignorer côté client.
+  espace: z.enum(["plateforme", "standard"]).optional(),
 }).strict();
 const REFRESH_TTL_MS = REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
 // Hash bcrypt (coût 12) factice : comparé même quand le login n'existe pas, pour que le temps de réponse
@@ -40,6 +44,12 @@ router.post("/login", async (request, response) => {
     select: { id: true },
   }))) {
     throw new HttpError(401, "Identifiants incorrects.", "IDENTIFIANTS_INVALIDES");
+  }
+  if (input.espace === "plateforme" && user.role !== "ADMIN_PLATEFORME") {
+    throw new HttpError(403, "Ce compte n'est pas un compte plateforme.", "ESPACE_INVALIDE");
+  }
+  if (input.espace === "standard" && user.role === "ADMIN_PLATEFORME") {
+    throw new HttpError(403, "Les comptes plateforme se connectent depuis l'espace plateforme.", "ESPACE_INVALIDE");
   }
 
   const tokens = await prisma.$transaction((transaction) => createTokenPair(transaction, user));

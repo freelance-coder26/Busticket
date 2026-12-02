@@ -5,6 +5,7 @@ import { prisma } from "../db.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import { HttpError } from "../utils/http-error.js";
+import { parsePagination } from "../utils/pagination.js";
 import { idSchema, nomSchema, parseBody } from "../utils/validation.js";
 import { auditedUpdate, tenantId } from "./shared.js";
 
@@ -27,13 +28,19 @@ async function assertReceiverAvailable(tenant, receveurId, excludeAppareilId) {
 }
 
 router.get("/appareils", authenticate, authorize("appareils"), async (request, response) => {
-  response.json({
-    appareils: await prisma.appareil.findMany({
-      where: { transporteurId: tenantId(request) },
+  const { page, pageSize, skip, take } = parsePagination(request.query, { defaultLimit: 100 });
+  const where = { transporteurId: tenantId(request) };
+  const [total, appareils] = await prisma.$transaction([
+    prisma.appareil.count({ where }),
+    prisma.appareil.findMany({
+      where,
       include: { receveur: { select: { id: true, nom: true, login: true } } },
       orderBy: { nom: "asc" },
+      skip,
+      take,
     }),
-  });
+  ]);
+  response.json({ page, limite: pageSize, total, appareils });
 });
 router.post("/appareils", authenticate, authorize("appareils"), async (request, response) => {
   const input = parseBody(z.object({

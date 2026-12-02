@@ -46,13 +46,12 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
+      // espace: "standard" fait refuser un compte plateforme par le serveur avant même qu'un jeton ne
+      // soit émis (voir backend/src/routes/auth.js) — ce n'est plus seulement un choix d'affichage ici.
       const session = await apiRequest<LoginResult>("/auth/login", {
         method: "POST",
-        body: { login, motDePasse },
+        body: { login, motDePasse, espace: "standard" },
       });
-      if (session.utilisateur.role === "ADMIN_PLATEFORME") {
-        throw new Error("Les comptes plateforme se connectent depuis /plateforme.");
-      }
       setSession(session);
       redirectForRole(session.utilisateur.role, router);
     } catch (requestError) {
