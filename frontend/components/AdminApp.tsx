@@ -32,6 +32,22 @@ function getErrorMessage(error: unknown) {
   return "Une erreur inattendue est survenue.";
 }
 
+function MenuIcon({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </svg>
+  );
+}
+
+function CloseIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  );
+}
+
 export default function AdminApp() {
   const router = useRouter();
   const [session, setCurrentSession] = useState<Session | null>(null);
@@ -51,6 +67,7 @@ export default function AdminApp() {
   const [simDestination, setSimDestination] = useState("");
   const [simDirection, setSimDirection] = useState<"ALLER" | "RETOUR">("ALLER");
   const [simFare, setSimFare] = useState("2000");
+  const [menuOpen, setMenuOpen] = useState(false);
   const [salesFrom, setSalesFrom] = useState(today);
   const [salesTo, setSalesTo] = useState(today);
   const [salesPage, setSalesPage] = useState(1);
@@ -392,10 +409,13 @@ export default function AdminApp() {
 
   return (
     <div className="admin-shell">
-      <aside className="sidebar">
+      <aside className={menuOpen ? "sidebar is-open" : "sidebar"}>
         <div className="sidebar-brand">
           <img src="/magbana-logo.svg" alt="Magbana" className="brand-logo" />
           <small>GESTION · BUS</small>
+          <button className="sidebar-close" onClick={() => setMenuOpen(false)} aria-label="Fermer le menu">
+            <CloseIcon />
+          </button>
         </div>
         <div className="sidebar-caption">ESPACE DE TRAVAIL</div>
         <nav className="main-nav" aria-label="Navigation principale">
@@ -433,16 +453,22 @@ export default function AdminApp() {
         </nav>
         <div className="sidebar-bottom">
           <div className="online-indicator"><i /> Espace sécurisé</div>
-          <button className="logout-link" onClick={logout}><LogoutIcon /> <span>Se déconnecter</span></button>
+          {/* <button className="logout-link" onClick={logout}><LogoutIcon /> <span>Se déconnecter</span></button> */}
           <div className="profile-chip">
             <div className="avatar">{user?.nom?.slice(0, 1).toUpperCase()}</div>
             <div><strong>{user?.nom}</strong><small>{user?.role?.replace("_", " ")}</small></div>
           </div>
         </div>
       </aside>
+      {menuOpen && (
+        <button className="admin-shell-backdrop" onClick={() => setMenuOpen(false)} aria-label="Fermer le menu" />
+      )}
 
       <main className="main-area">
         <header className="topbar">
+          <button className="topbar-hamburger" onClick={() => setMenuOpen(true)} aria-label="Ouvrir le menu">
+            <MenuIcon />
+          </button>
           <div className="topbar-left">
             <img src="/magbana-mark.svg" alt="Magbana" className="topbar-logo" />
             <div className="breadcrumb">
