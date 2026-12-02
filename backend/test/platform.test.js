@@ -33,11 +33,11 @@ test("espace plateforme : création de transporteur, droits et cloisonnement du 
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}/api`;
-  const login = async (account) => {
+  const login = async (account, motDePasse = password) => {
     const response = await fetch(`${baseUrl}/auth/login`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ login: account.login, motDePasse: password }),
+      body: JSON.stringify({ login: account.login, motDePasse }),
     });
     assert.equal(response.status, 200);
     return (await response.json()).accessToken;
@@ -57,26 +57,27 @@ test("espace plateforme : création de transporteur, droits et cloisonnement du 
     const forbiddenList = await request("/transporteurs", ownerToken);
     assert.equal(forbiddenList.status, 403);
     const forbiddenCreate = await request("/transporteurs", ownerToken, "POST", {
-      nom: "Tentative", loginPrincipal: `x-${suffix}`, nomPrincipal: "X", motDePassePrincipal: "mot-de-passe-12",
+      nom: "Tentative", loginPrincipal: `x-${suffix}`, nomPrincipal: "X",
     });
     assert.equal(forbiddenCreate.status, 403);
 
-    // Création d'un nouveau transporteur et de son compte principal, par la vraie route.
+    // Création d'un nouveau transporteur et de son compte principal, par la vraie route : le serveur
+    // génère lui-même le mot de passe (voir utils/generate-password.js), jamais la plateforme.
     const createResponse = await request("/transporteurs", adminToken, "POST", {
       nom: `Nouveau ${suffix}`,
       loginPrincipal: `nouveau-${suffix}`,
       nomPrincipal: "Responsable",
-      motDePassePrincipal: password,
     });
     assert.equal(createResponse.status, 201);
     const created = await createResponse.json();
     createdCarrierId = created.transporteur.id;
     assert.equal(created.transporteur.nom, `Nouveau ${suffix}`);
     assert.equal(created.comptePrincipal.role, "TRANSPORTEUR");
+    assert.equal(typeof created.comptePrincipal.motDePasseGenere, "string");
 
-    // Le compte principal créé peut se connecter immédiatement avec le mot de passe fourni.
+    // Le compte principal créé peut se connecter immédiatement avec le mot de passe généré.
     const newOwner = await prisma.utilisateur.findUnique({ where: { id: created.comptePrincipal.id } });
-    const newOwnerToken = await login(newOwner);
+    const newOwnerToken = await login(newOwner, created.comptePrincipal.motDePasseGenere);
     const meResponse = await request("/auth/me", newOwnerToken);
     assert.equal((await meResponse.json()).utilisateur.transporteurId, createdCarrierId);
 

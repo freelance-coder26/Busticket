@@ -9,7 +9,7 @@ import AdminFeaturePages from "../features/admin/AdminFeaturePages";
 import Navbar from "./Navbar";
 import { AdminProvider } from "../features/admin/admin-context";
 import Dashboard from "../features/admin/dashboard/Dashboard";
-import { Button, ConfirmDialog, LogoutIcon, PromptDialog, type ConfirmRequest, type PromptRequest } from "../features/admin/admin-ui";
+import { Button, ConfirmDialog, InfoDialog, LogoutIcon, PromptDialog, type ConfirmRequest, type InfoRequest, type PromptRequest } from "../features/admin/admin-ui";
 import type { AdminSectionData, Bus, Data, Device, Line, RapportJournalierDetail, Report, SaleDetail, Service, Session, Stop } from "../features/admin/types";
 
 const today = new Date().toISOString().slice(0, 10);
@@ -79,12 +79,16 @@ export default function AdminApp() {
   const [rapportDetail, setRapportDetail] = useState<RapportJournalierDetail | null>(null);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [promptRequest, setPromptRequest] = useState<PromptRequest | null>(null);
+  const [infoRequest, setInfoRequest] = useState<InfoRequest | null>(null);
 
   function requestConfirm(message: string, onConfirm: () => void) {
     setConfirmRequest({ message, onConfirm });
   }
   function requestPrompt(message: string, onSubmit: (value: string) => void, inputType?: "text" | "password") {
     setPromptRequest({ message, onSubmit, inputType });
+  }
+  function requestInfo(message: string) {
+    setInfoRequest({ message });
   }
 
   const pages = useMemo(() => pagesForRole(session?.utilisateur.role ?? ""), [session]);
@@ -136,7 +140,12 @@ export default function AdminApp() {
     const timer = window.setTimeout(() => {
       try {
         const saved = getSession() as Session | null;
-        if (saved) {
+        if (saved?.utilisateur.doitChangerMotDePasse) {
+          // Le serveur bloque de toute façon toute autre route tant que ce n'est pas réglé (voir
+          // middleware/authenticate.js) : inutile de monter le reste de l'interface avant.
+          router.push("/changer-mot-de-passe");
+          return;
+        } else if (saved) {
           setCurrentSession(saved);
           const firstPage = pagesForRole(saved.utilisateur.role)[0]?.id ?? "";
           setSelectedPage(firstPage);
@@ -184,7 +193,7 @@ export default function AdminApp() {
     setNotice("");
     setLoading(true);
     try {
-      await runAdminAction(path, method, body);
+      const result = await runAdminAction(path, method, body);
       setNotice(success);
       setForm({});
       setEditingBus(null);
@@ -192,8 +201,10 @@ export default function AdminApp() {
       setEditingDevice(null);
       setValidatedNetworkSnapshot(null);
       await loadPage(page);
+      return result;
     } catch (requestError) {
       setError(getErrorMessage(requestError));
+      return undefined;
     } finally {
       setLoading(false);
     }
@@ -329,15 +340,18 @@ export default function AdminApp() {
   async function handleUserSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const role = form.role ?? "RECEVEUR";
-    await runAction("/utilisateurs", "POST", {
+    const result = await runAction("/utilisateurs", "POST", {
       login: form.login?.trim(),
       nom: form.nom?.trim(),
-      motDePasse: form.motDePasse,
       role,
       ...(form.telephone?.trim() ? { telephone: form.telephone.trim() } : {}),
       // Un bus attribué permet au receveur d'ouvrir un trajet sans le choisir lui-même.
       ...(role === "RECEVEUR" && form.busId ? { busId: form.busId } : {}),
-    }, "Utilisateur créé.");
+    }, "Utilisateur créé.") as { utilisateur?: { motDePasseGenere?: string } } | undefined;
+    const password = result?.utilisateur?.motDePasseGenere;
+    if (password) {
+      requestInfo(`Compte créé. Mot de passe généré : ${password}\n\nNotez-le ou transmettez-le maintenant : il ne sera plus jamais affiché.`);
+    }
   }
 
   async function handleDeviceSubmit(event: FormEvent<HTMLFormElement>) {
@@ -370,12 +384,15 @@ export default function AdminApp() {
 
   async function handleCarrierSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await runAction("/transporteurs", "POST", {
+    const result = await runAction("/transporteurs", "POST", {
       nom: form.nom?.trim(),
       loginPrincipal: form.loginPrincipal?.trim(),
       nomPrincipal: form.nomPrincipal?.trim(),
-      motDePassePrincipal: form.motDePassePrincipal,
-    }, "Transporteur créé.");
+    }, "Transporteur créé.") as { comptePrincipal?: { motDePasseGenere?: string } } | undefined;
+    const password = result?.comptePrincipal?.motDePasseGenere;
+    if (password) {
+      requestInfo(`Transporteur créé. Mot de passe généré : ${password}\n\nNotez-le ou transmettez-le maintenant : il ne sera plus jamais affiché.`);
+    }
   }
 
   if (!ready || !session) return <main className="loading-screen">Chargement…</main>;
@@ -522,6 +539,7 @@ export default function AdminApp() {
             setError,
             requestConfirm,
             requestPrompt,
+            requestInfo,
             busRows,
             lineRows,
             tariffRows,
@@ -590,6 +608,7 @@ export default function AdminApp() {
           </AdminProvider>
           <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />
           <PromptDialog request={promptRequest} onClose={() => setPromptRequest(null)} />
+          <InfoDialog request={infoRequest} onClose={() => setInfoRequest(null)} />
         </div>
         <footer className="page-footer"><span>Magbana · Billetterie de bus</span><span>Interface d’administration · Accès protégé</span></footer>
       </main>

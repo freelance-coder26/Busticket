@@ -7,15 +7,18 @@ import Navbar from "../components/Navbar";
 import { Field } from "../features/admin/admin-ui";
 
 type LoginResult = {
-  utilisateur: { id: string; nom: string; login: string; role: string; transporteurId: string | null };
+  utilisateur: { id: string; nom: string; login: string; role: string; transporteurId: string | null; doitChangerMotDePasse: boolean };
   accessToken: string;
 };
 
 // Après connexion, chaque rôle retrouve directement son espace : le receveur l'application
 // hors ligne, les autres l'administration web. Le superadmin n'est volontairement pas accepté
-// ici : il dispose de sa propre page (/plateforme).
-function redirectForRole(role: string, router: ReturnType<typeof useRouter>) {
-  if (role === "RECEVEUR") router.push("/receveur");
+// ici : il dispose de sa propre page (/plateforme). Un mot de passe encore temporaire (voir
+// backend/src/routes/auth.js) passe toujours avant cette redirection : le serveur bloque de toute
+// façon toute autre route tant qu'il n'est pas changé (voir middleware/authenticate.js).
+function redirectAfterLogin(utilisateur: LoginResult["utilisateur"], router: ReturnType<typeof useRouter>) {
+  if (utilisateur.doitChangerMotDePasse) router.push("/changer-mot-de-passe");
+  else if (utilisateur.role === "RECEVEUR") router.push("/receveur");
   else router.push("/dashboard");
 }
 
@@ -31,7 +34,7 @@ export default function LoginPage() {
     const timer = window.setTimeout(() => {
       const saved = getSession() as LoginResult | null;
       if (saved && saved.utilisateur.role !== "ADMIN_PLATEFORME") {
-        redirectForRole(saved.utilisateur.role, router);
+        redirectAfterLogin(saved.utilisateur, router);
         return;
       }
       setCheckingSession(false);
@@ -53,7 +56,7 @@ export default function LoginPage() {
         body: { login, motDePasse, espace: "standard" },
       });
       setSession(session);
-      redirectForRole(session.utilisateur.role, router);
+      redirectAfterLogin(session.utilisateur, router);
     } catch (requestError) {
       setError(requestError instanceof Error
         ? requestError.message

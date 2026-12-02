@@ -20,10 +20,10 @@ La suite d'intégration backend nécessite PostgreSQL ; `npm test` dans `backend
 2. Copier `backend/.env.example` vers `backend/.env`, puis définir `DATABASE_URL` et générer un `JWT_ACCESS_SECRET` aléatoire de 32 caractères ou plus.
 3. Dans `backend/`, exécuter `npm install`, `npm run db:generate` et `npm run db:migrate`.
 4. Lancer l'API avec `npm start`. Le point de santé est `GET http://localhost:3001/api/health`.
-5. Pour charger les deux transporteurs de démonstration, définir `DEMO_PASSWORD` (12 caractères minimum), puis exécuter `npm run db:seed`.
+5. Pour charger les deux transporteurs de démonstration, définir `DEMO_PASSWORD` (8 caractères minimum), puis exécuter `npm run db:seed`.
 
 Les connexions de démonstration utilisent les identifiants `transporteur1`, `receveur1`, `transporteur2` et `receveur2`, avec le mot de passe choisi dans `DEMO_PASSWORD`.
-Pour créer le premier administrateur plateforme pendant le seed, définir aussi `PLATFORM_ADMIN_LOGIN` et `PLATFORM_ADMIN_PASSWORD` (12 caractères minimum).
+Pour créer le premier administrateur plateforme pendant le seed, définir aussi `PLATFORM_ADMIN_LOGIN` et `PLATFORM_ADMIN_PASSWORD` (8 caractères minimum).
 
 ## Vérification
 

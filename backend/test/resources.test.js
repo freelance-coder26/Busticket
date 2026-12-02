@@ -56,13 +56,14 @@ test("routes CRUD de resources.js : permissions, validations et contraintes", { 
 
     // Un gestionnaire ne peut créer que des comptes receveur (hypothèse retenue au cahier des charges §2).
     const refusedRole = await request("/utilisateurs", managerToken, "POST", {
-      login: `refuse-${suffix}`, nom: "Refusé", motDePasse: "mot-de-passe-12", role: "GESTIONNAIRE",
+      login: `refuse-${suffix}`, nom: "Refusé", role: "GESTIONNAIRE",
     });
     assert.equal(refusedRole.status, 403);
     const acceptedRole = await request("/utilisateurs", managerToken, "POST", {
-      login: `ok-${suffix}`, nom: "Receveur créé par gestionnaire", motDePasse: "mot-de-passe-12", role: "RECEVEUR",
+      login: `ok-${suffix}`, nom: "Receveur créé par gestionnaire", role: "RECEVEUR",
     });
     assert.equal(acceptedRole.status, 201);
+    assert.equal(typeof (await acceptedRole.json()).utilisateur.motDePasseGenere, "string");
 
     // Un gestionnaire ne peut pas modifier un compte qui n'est pas un receveur.
     const refusedPatch = await request(`/utilisateurs/${owner.id}`, managerToken, "PATCH", { nom: "Tentative" });

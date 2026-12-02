@@ -3,13 +3,14 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { authenticate } from "../middleware/authenticate.js";
+import { authenticateMotDePasseEnAttenteAutorise } from "../middleware/authenticate.js";
 import { HttpError } from "../utils/http-error.js";
 import { parseBody } from "../utils/validation.js";
 import { createTokenPair, hashRefreshToken } from "../services/auth-tokens.js";
 import { clearRefreshCookie, readRefreshCookie, writeRefreshCookie } from "../utils/cookies.js";
 import { REFRESH_TOKEN_TTL_DAYS } from "../config/business.js";
 import { verifyOrigin } from "../middleware/verify-origin.js";
+import { writeAudit } from "../services/audit.js";
 
 const router = Router();
 const loginSchema = z.object({
@@ -27,7 +28,14 @@ const REFRESH_TTL_MS = REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
 const DUMMY_PASSWORD_HASH = "$2a$12$CwTycUXWue0Thq9StjUM0uJ8w0M4m0R/9BY9pJyaMz7z6v/OqBq9S";
 
 function publicUser(user) {
-  return { id: user.id, nom: user.nom, login: user.login, role: user.role, transporteurId: user.transporteurId };
+  return {
+    id: user.id,
+    nom: user.nom,
+    login: user.login,
+    role: user.role,
+    transporteurId: user.transporteurId,
+    doitChangerMotDePasse: user.doitChangerMotDePasse,
+  };
 }
 
 // La connexion ne révèle pas si l'identifiant, le mot de passe ou le tenant est incorrect.
@@ -111,7 +119,7 @@ router.post("/refresh", verifyOrigin, async (request, response) => {
 });
 
 // La déconnexion invalide uniquement le jeton de renouvellement présenté par le cookie et le vide.
-router.post("/logout", verifyOrigin, authenticate, async (request, response) => {
+router.post("/logout", verifyOrigin, authenticateMotDePasseEnAttenteAutorise, async (request, response) => {
   const refreshToken = readRefreshCookie(request);
   if (refreshToken) {
     await prisma.jetonRefresh.updateMany({
@@ -128,8 +136,47 @@ router.post("/logout", verifyOrigin, authenticate, async (request, response) => 
 });
 
 // Le client récupère le rôle et le tenant depuis la base plutôt que depuis des champs libres.
-router.get("/me", authenticate, (request, response) => {
+router.get("/me", authenticateMotDePasseEnAttenteAutorise, (request, response) => {
   response.json({ utilisateur: request.user });
+});
+
+const changePasswordSchema = z.object({
+  motDePasseActuel: z.string().min(1).max(200),
+  nouveauMotDePasse: z.string().min(8).max(200),
+}).strict().refine(
+  (value) => value.nouveauMotDePasse !== value.motDePasseActuel,
+  "Le nouveau mot de passe doit être différent de l'actuel.",
+);
+
+// Seule route qui permette à un compte de sortir par lui-même de doitChangerMotDePasse : la
+// réinitialisation par un tiers (plateforme, transporteur, gestionnaire) remet toujours ce drapeau à
+// vrai (voir routes/transporteurs.js et routes/utilisateurs.js), donc seul l'utilisateur concerné,
+// via son propre mot de passe actuel, peut le repasser à faux.
+router.post("/changer-mot-de-passe", authenticateMotDePasseEnAttenteAutorise, async (request, response) => {
+  const input = parseBody(changePasswordSchema, request.body);
+  const user = await prisma.utilisateur.findUniqueOrThrow({ where: { id: request.user.id } });
+  const motDePasseOk = await bcrypt.compare(input.motDePasseActuel, user.motDePasseHash);
+  if (!motDePasseOk) {
+    throw new HttpError(401, "Mot de passe actuel incorrect.", "MOT_DE_PASSE_ACTUEL_INVALIDE");
+  }
+  const motDePasseHash = await bcrypt.hash(input.nouveauMotDePasse, 12);
+  const updated = await prisma.$transaction(async (transaction) => {
+    const after = await transaction.utilisateur.update({
+      where: { id: user.id },
+      data: { motDePasseHash, doitChangerMotDePasse: false },
+    });
+    if (after.transporteurId) {
+      await writeAudit(transaction, {
+        transporteurId: after.transporteurId,
+        acteurId: after.id,
+        action: "MOT_DE_PASSE_CHANGE",
+        entite: "Utilisateur",
+        entiteId: after.id,
+      });
+    }
+    return after;
+  });
+  response.json({ utilisateur: publicUser(updated) });
 });
 
 export default router;

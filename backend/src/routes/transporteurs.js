@@ -8,6 +8,7 @@ import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import { writeAudit } from "../services/audit.js";
 import { parseDateRange } from "../utils/date-range.js";
+import { generatePassword } from "../utils/generate-password.js";
 import { HttpError } from "../utils/http-error.js";
 import { idSchema, nomSchema, parseBody } from "../utils/validation.js";
 
@@ -77,9 +78,10 @@ router.post("/transporteurs", authenticate, authorize("transporteurs"), async (r
     nom: nomSchema,
     loginPrincipal: z.string().trim().min(1).max(120),
     nomPrincipal: nomSchema,
-    motDePassePrincipal: z.string().min(12).max(200),
   }).strict(), request.body);
-  const passwordHash = await bcrypt.hash(input.motDePassePrincipal, 12);
+  // Généré par le serveur, jamais saisi par la plateforme : voir utils/generate-password.js.
+  const motDePasseGenere = generatePassword();
+  const passwordHash = await bcrypt.hash(motDePasseGenere, 12);
   const result = await prisma.$transaction(async (transaction) => {
     const transporteur = await transaction.transporteur.create({ data: { nom: input.nom } });
     const primaryUser = await transaction.utilisateur.create({
@@ -89,6 +91,9 @@ router.post("/transporteurs", authenticate, authorize("transporteurs"), async (r
         nom: input.nomPrincipal,
         motDePasseHash: passwordHash,
         role: "TRANSPORTEUR",
+        // Mot de passe choisi par la plateforme, pas par le transporteur : changement imposé à la
+        // première connexion (voir POST /auth/changer-mot-de-passe).
+        doitChangerMotDePasse: true,
       },
     });
     await writeAudit(transaction, {
@@ -101,7 +106,7 @@ router.post("/transporteurs", authenticate, authorize("transporteurs"), async (r
     });
     return { transporteur, comptePrincipal: { id: primaryUser.id, login: primaryUser.login, role: primaryUser.role } };
   });
-  response.status(201).json(result);
+  response.status(201).json({ ...result, comptePrincipal: { ...result.comptePrincipal, motDePasseGenere } });
 });
 router.patch("/transporteurs/:id", authenticate, authorize("transporteurs"), async (request, response) => {
   const id = parseBody(idSchema, request.params.id);
