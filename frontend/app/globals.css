@@ -284,14 +284,20 @@ td strong { color: var(--ink); font-weight: 700; }
 }
 @media (max-width: 760px) {
   .admin-shell { display: block; }
-  .sidebar { position: fixed; top: 0; left: 0; z-index: 50; width: min(84vw, 300px); min-width: 0; height: 100dvh; min-height: 0; padding: 20px 16px 24px; flex-direction: column; gap: 16px; transform: translateX(-100%); transition: transform .25s ease; overflow-y: auto; }
+  .sidebar { position: fixed; top: 0; left: 0; z-index: 50; width: min(84vw, 300px); min-width: 0; height: 100dvh; min-height: 0; padding: 24px 16px 16px; flex-direction: column; gap: 22px; color: #e7ecf7; background: linear-gradient(165deg, var(--navy), var(--navy-dark)); overflow-y: auto; transform: translateX(-100%); transition: transform .25s ease; }
   .sidebar.is-open { transform: translateX(0); box-shadow: 10px 0 40px rgba(0,0,0,.25); }
   .sidebar-brand { padding: 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .sidebar-close { display: flex; }
+  .sidebar-close { display: flex; width: 30px; height: 30px; align-items: center; justify-content: center; border: 0; border-radius: 50%; color: #c3cbe3; background: rgba(255,255,255,.08); }
+  .sidebar-close:hover { color: #fff; }
   .sidebar-caption { display: none; }
-  .main-nav { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding: 0; }
+  .main-nav { display: grid; gap: 4px; overflow-y: auto; padding: 0; }
+  .nav-item { min-height: 44px; width: 100%; display: flex; align-items: center; gap: 11px; padding: 0 12px; border: 0; border-radius: 9px; color: #c3cbe3; text-align: left; background: transparent; font-size: 13px; font-weight: 600; transition: background .15s, color .15s; }
+  .nav-item:hover { background: #122152; color: #fff; }
+  .nav-item.active { background: #1a2f66; color: #fff; }
+  .nav-number, .nav-active-mark { display: none; }
   .admin-shell-backdrop { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(8,22,64,.45); }
-  .topbar-hamburger { display: flex; }
+  .topbar .topbar-hamburger { display: flex; }
+  .sidebar .sidebar-close { display: flex; }
   .nav-item { width: auto; min-width: max-content; min-height: 35px; padding: 0 10px; background: rgba(255,255,255,.05); font-size: 10px; }
   .nav-number, .nav-active-mark { display: none; }
   .nav-item.active { background: #1a2f66; }
@@ -309,7 +315,7 @@ td strong { color: var(--ink); font-weight: 700; }
   .page-content { padding: 23px 15px 18px; }
   .page-heading { margin-bottom: 19px; }
   .heading-accent { font-size: 46px; }
-  .page-heading h1 { font-size: 30px; }
+  .page-heading h1 { font-size: 22px; }
   .two-column, .dashboard-grid, .dashboard-breakdowns { grid-template-columns: 1fr; }
   .panel { padding: 17px 15px; margin-bottom: 13px; }
   .stats-grid { gap: 9px; margin-bottom: 13px; }
@@ -323,6 +329,7 @@ td strong { color: var(--ink); font-weight: 700; }
   .form-grid { grid-template-columns: 1fr; gap: 12px; }
   .row-actions { justify-content: flex-start; }
   .page-footer { padding: 13px 15px; font-size: 10px; }
+  
 }
 @media (max-width: 420px) {
   .topbar { padding: 0 13px; }
@@ -470,8 +477,8 @@ td strong { color: var(--ink); font-weight: 700; }
 }
 .sidebar-close { display: none; flex: 0 0 auto; width: 30px; height: 30px; align-items: center; justify-content: center; border: 0; border-radius: 50%; color: #c3cbe3; background: rgba(255,255,255,.08); }
 .sidebar-close:hover { color: #fff; }
-.topbar-hamburger { display: none; flex: 0 0 auto; width: 36px; height: 36px; align-items: center; justify-content: center; border: 0; border-radius: 9px; color: #fff; background: rgba(255,255,255,.12); }
-.topbar-hamburger:active { background: rgba(255,255,255,.22); }
+.topbar-hamburger { display: none; flex: 0 0 auto; width: 36px; height: 36px; align-items: center; justify-content: center; border: 0; border-radius: 9px; color: var(--ink); background: rgba(0,0,0,.06); }
+.topbar-hamburger:active { background: rgba(0,0,0,.12); }
 .receiver-shell-sidebar-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .receiver-shell-close { display: none; flex: 0 0 auto; width: 30px; height: 30px; align-items: center; justify-content: center; border: 0; border-radius: 50%; color: #c3cbe3; background: rgba(255,255,255,.08); }
 .receiver-shell-close:hover { color: #fff; }
