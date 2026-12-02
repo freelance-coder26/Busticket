@@ -6,6 +6,23 @@ import { jourConakry } from "./ticket/jour-conakry.js";
 const DATABASE_NAME = "gorohitech_receiver";
 let storePromise;
 
+// La base locale (ventes, montants, numéros de ticket) est chiffrée avec SQLCipher, déjà embarqué
+// par le plugin, plutôt que stockée en clair : un téléphone perdu ou sauvegardé n'expose plus le
+// détail des ventes. La passphrase est générée une seule fois par installation, puis conservée par
+// le plugin dans son propre stockage sécurisé natif (Android Keystore) — jamais par nous, jamais en
+// JS : isSecretStored() dit si cette étape a déjà eu lieu, pour ne jamais la refaire.
+function genererPassphraseChiffrement() {
+  return Array.from(
+    globalThis.crypto.getRandomValues(new Uint8Array(32)),
+    (octet) => octet.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+async function assurerPassphraseChiffrement(connection) {
+  const { result: dejaStockee } = await connection.isSecretStored();
+  if (!dejaStockee) await connection.setEncryptionSecret(genererPassphraseChiffrement());
+}
+
 export class SqliteReceiverStore {
   constructor(database) {
     this.database = database;
@@ -13,7 +30,12 @@ export class SqliteReceiverStore {
 
   static async open() {
     const connection = new SQLiteConnection(CapacitorSQLite);
-    const database = await connection.createConnection(DATABASE_NAME, false, "no-encryption", 1, false);
+    await assurerPassphraseChiffrement(connection);
+    // mode "secret" : crée (1er lancement) ou rouvre (lancements suivants) la base avec la passphrase
+    // déjà provisionnée ci-dessus — jamais "no-encryption". Une base déjà créée en clair par une
+    // version antérieure de l'app devrait être purgée (désinstallation) avant cette mise à jour,
+    // SQLCipher ne pouvant pas rouvrir un fichier non chiffré avec une clé.
+    const database = await connection.createConnection(DATABASE_NAME, true, "secret", 1, false);
     await database.open();
     await database.execute(`
       CREATE TABLE IF NOT EXISTS service_configs (
