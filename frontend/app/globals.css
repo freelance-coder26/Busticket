@@ -315,7 +315,7 @@ td strong { color: var(--ink); font-weight: 700; }
   .page-content { padding: 23px 15px 18px; }
   .page-heading { margin-bottom: 19px; }
   .heading-accent { font-size: 46px; }
-  .page-heading h1 { font-size: 22px; }
+  .page-heading h1 { font-size: 30px; }
   .two-column, .dashboard-grid, .dashboard-breakdowns { grid-template-columns: 1fr; }
   .panel { padding: 17px 15px; margin-bottom: 13px; }
   .stats-grid { gap: 9px; margin-bottom: 13px; }
