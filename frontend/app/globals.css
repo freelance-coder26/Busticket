@@ -303,12 +303,10 @@ td strong { color: var(--ink); font-weight: 700; }
   .admin-shell-backdrop { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(8,22,64,.45); }
   .topbar .topbar-hamburger { display: flex; }
   .sidebar .sidebar-close { display: flex; }
-  .nav-item { width: auto; min-width: max-content; min-height: 35px; padding: 0 10px; background: rgba(255,255,255,.05); font-size: 10px; }
-  .nav-number, .nav-active-mark { display: none; }
-  .nav-item.active { background: #1a2f66; }
-  .nav-group { flex: 0 0 auto; }
-  .nav-subgroup { display: flex; flex-direction: row; gap: 6px; padding-left: 0; }
-  .nav-subitem { width: auto; min-width: max-content; min-height: 30px; padding: 0 9px; background: rgba(255,255,255,.04); font-size: 10px; }
+  .nav-subgroup { padding-left: 16px; }
+  .nav-subitem { min-height: 38px; width: 100%; display: flex; align-items: center; padding: 0 12px; border: 0; border-radius: 8px; color: #a7b1d4; text-align: left; background: transparent; font-size: 12px; font-weight: 600; transition: background .15s, color .15s; }
+  .nav-subitem:hover { background: #122152; color: #fff; }
+  .nav-subitem.active { background: #16255a; color: #fff; }
   .navbar { padding: 12px 18px; }
   .navbar-logo { height: 26px; }
   .topbar { height: 50px; padding: 0 18px; }
