@@ -211,6 +211,7 @@ export default function AdminApp() {
   }
 
   function choosePage(page: string) {
+    setMenuOpen(false);
     if (page === selectedPage) return;
     const proceed = () => {
       setSelectedPage(page);
@@ -489,7 +490,6 @@ export default function AdminApp() {
           <div className="topbar-left">
             <img src="/magbana-mark.svg" alt="Magbana" className="topbar-logo" />
             <div className="breadcrumb">
-              <span>Administration</span><b>/</b>
               {currentGroup && <><span>{currentGroup.label}</span><b>/</b></>}
               <strong>{currentPage.label}</strong>
             </div>
