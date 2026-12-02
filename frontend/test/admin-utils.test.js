@@ -47,7 +47,7 @@ test("le simulateur délègue au calculateur partagé existant", () => {
 });
 
 test("les menus affichent uniquement les pages autorisées pour chaque rôle", () => {
-  assert.deepEqual(pagesForRole("ADMIN_PLATEFORME").map(({ id }) => id), ["plateforme"]);
+  assert.deepEqual(pagesForRole("ADMIN_PLATEFORME").map(({ id }) => id), ["plateforme", "transporteurs"]);
   assert.ok(pagesForRole("GESTIONNAIRE").some(({ id }) => id === "bus"));
   assert.equal(pagesForRole("GESTIONNAIRE").some(({ id }) => id === "appareils"), false);
   assert.deepEqual(pagesForRole("RECEVEUR"), []);
@@ -72,6 +72,11 @@ test("la navigation regroupe les pages liées sans changer les droits par rôle"
   assert.deepEqual(controleurNav.find((entry) => entry.id === "activite").pages.map(({ id }) => id), ["ventes", "journees"]);
 
   assert.deepEqual(navForRole("RECEVEUR"), []);
+
+  // L'espace plateforme a deux pages autonomes (pas de groupe) : Vue d'ensemble et Transporteurs.
+  const plateformeNav = navForRole("ADMIN_PLATEFORME");
+  assert.deepEqual(plateformeNav.map(({ id }) => id), ["plateforme", "transporteurs"]);
+  assert.ok(plateformeNav.every((entry) => entry.kind === "page"));
 });
 
 test("traduit les erreurs de l'API en français", () => {

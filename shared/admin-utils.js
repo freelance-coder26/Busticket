@@ -14,7 +14,8 @@ export const ADMIN_PAGES = [
   // lecture seule ici, la clôture elle-même ne se fait que depuis l'application receveur.
   { id: "journees", label: "Rapports journaliers", roles: ["TRANSPORTEUR", "GESTIONNAIRE", "CONTROLEUR"], group: "activite" },
   { id: "audit", label: "Journal d’audit", roles: ["TRANSPORTEUR"], group: "activite" },
-  { id: "plateforme", label: "Espace plateforme", roles: ["ADMIN_PLATEFORME"] },
+  { id: "plateforme", label: "Vue d’ensemble", roles: ["ADMIN_PLATEFORME"] },
+  { id: "transporteurs", label: "Transporteurs", roles: ["ADMIN_PLATEFORME"] },
 ];
 
 // Regroupe les pages d'une même famille métier sous une seule entrée de sidebar (voir l'audit de

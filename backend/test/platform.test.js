@@ -52,6 +52,7 @@ test("espace plateforme : création de transporteur, droits et cloisonnement du 
   try {
     const adminToken = await login(platformAdmin);
     const ownerToken = await login(existingOwner);
+    const unknownId = "00000000-0000-4000-8000-000000000000";
 
     // Un compte transporteur ordinaire n'a pas accès à l'espace plateforme.
     const forbiddenList = await request("/transporteurs", ownerToken);
@@ -87,11 +88,40 @@ test("espace plateforme : création de transporteur, droits et cloisonnement du 
     });
     assert.ok(auditOfNewCarrier);
 
+    // Réinitialisation du mot de passe du compte principal : un nouveau mot de passe est généré par le
+    // serveur (jamais choisi par la plateforme), l'ancien cesse immédiatement de fonctionner, et le
+    // changement est imposé à la prochaine connexion (même raisonnement qu'à la création).
+    const resetResponse = await request(`/transporteurs/${createdCarrierId}`, adminToken, "PATCH", { reinitialiserMotDePasse: true });
+    assert.equal(resetResponse.status, 200);
+    const resetBody = await resetResponse.json();
+    assert.equal(resetBody.comptePrincipal.id, created.comptePrincipal.id);
+    assert.equal(typeof resetBody.comptePrincipal.motDePasseGenere, "string");
+    assert.notEqual(resetBody.comptePrincipal.motDePasseGenere, created.comptePrincipal.motDePasseGenere);
+
+    const oldPasswordLogin = await fetch(`${baseUrl}/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ login: newOwner.login, motDePasse: created.comptePrincipal.motDePasseGenere }),
+    });
+    assert.equal(oldPasswordLogin.status, 401);
+
+    const resetOwnerToken = await login(newOwner, resetBody.comptePrincipal.motDePasseGenere);
+    const meAfterReset = await request("/auth/me", resetOwnerToken);
+    assert.equal((await meAfterReset.json()).utilisateur.doitChangerMotDePasse, true);
+
+    const resetAudit = await prisma.journalAudit.findFirst({
+      where: { transporteurId: createdCarrierId, action: "UTILISATEUR_MODIFIE", entiteId: created.comptePrincipal.id },
+    });
+    assert.ok(resetAudit);
+
+    // Un identifiant de transporteur inconnu reste un 404 propre, y compris pour une réinitialisation.
+    const resetUnknown = await request(`/transporteurs/${unknownId}`, adminToken, "PATCH", { reinitialiserMotDePasse: true });
+    assert.equal(resetUnknown.status, 404);
+
     // Désactivation : la réponse reflète le changement, et un identifiant inconnu reste un 404 propre.
     const deactivate = await request(`/transporteurs/${createdCarrierId}`, adminToken, "PATCH", { actif: false });
     assert.equal(deactivate.status, 200);
     assert.equal((await deactivate.json()).transporteur.actif, false);
-    const unknownId = "00000000-0000-4000-8000-000000000000";
     const notFound = await request(`/transporteurs/${unknownId}`, adminToken, "PATCH", { actif: true });
     assert.equal(notFound.status, 404);
 

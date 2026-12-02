@@ -10,7 +10,7 @@ import Navbar from "./Navbar";
 import { AdminProvider } from "../features/admin/admin-context";
 import Dashboard from "../features/admin/dashboard/Dashboard";
 import { Button, ConfirmDialog, InfoDialog, LogoutIcon, PromptDialog, type ConfirmRequest, type InfoRequest, type PromptRequest } from "../features/admin/admin-ui";
-import type { AdminSectionData, Bus, Data, Device, Line, RapportJournalierDetail, Report, SaleDetail, Service, Session, Stop } from "../features/admin/types";
+import type { AdminSectionData, Bus, Carrier, Data, Device, Line, RapportJournalierDetail, Report, SaleDetail, Service, Session, Stop } from "../features/admin/types";
 
 const today = new Date().toISOString().slice(0, 10);
 const emptyStops: Stop[] = [
@@ -61,6 +61,8 @@ export default function AdminApp() {
   const [editingBus, setEditingBus] = useState<Bus | null>(null);
   const [editingLine, setEditingLine] = useState<Line | null>(null);
   const [editingDevice, setEditingDevice] = useState<Device | null>(null);
+  const [showCreateCarrier, setShowCreateCarrier] = useState(false);
+  const [editingCarrier, setEditingCarrier] = useState<Carrier | null>(null);
   const [stops, setStops] = useState<Stop[]>(emptyStops);
   const [validatedNetworkSnapshot, setValidatedNetworkSnapshot] = useState<string | null>(null);
   const [simBoarding, setSimBoarding] = useState("");
@@ -99,7 +101,7 @@ export default function AdminApp() {
     stops: stops.map(({ nom, position }) => ({ nom, position })),
   });
   const networkValidated = validatedNetworkSnapshot === networkSnapshot;
-  const hasUnsavedChanges = editingBus !== null || editingLine !== null || editingDevice !== null
+  const hasUnsavedChanges = editingBus !== null || editingLine !== null || editingDevice !== null || editingCarrier !== null
     || Object.values(form).some((value) => value.trim() !== "")
     || JSON.stringify(stops) !== JSON.stringify(emptyStops);
 
@@ -199,6 +201,8 @@ export default function AdminApp() {
       setEditingBus(null);
       setEditingLine(null);
       setEditingDevice(null);
+      setShowCreateCarrier(false);
+      setEditingCarrier(null);
       setValidatedNetworkSnapshot(null);
       await loadPage(page);
       return result;
@@ -221,6 +225,8 @@ export default function AdminApp() {
       setEditingBus(null);
       setEditingLine(null);
       setEditingDevice(null);
+      setShowCreateCarrier(false);
+      setEditingCarrier(null);
       setStops(emptyStops);
       setValidatedNetworkSnapshot(null);
       setSaleDetail(null);
@@ -385,6 +391,11 @@ export default function AdminApp() {
 
   async function handleCarrierSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (editingCarrier) {
+      const id = editingCarrier.id;
+      requestConfirm("Confirmer la modification de ce transporteur ?", () => void runAction(`/transporteurs/${id}`, "PATCH", { nom: form.nom?.trim() }, "Transporteur modifié."));
+      return;
+    }
     const result = await runAction("/transporteurs", "POST", {
       nom: form.nom?.trim(),
       loginPrincipal: form.loginPrincipal?.trim(),
@@ -561,6 +572,10 @@ export default function AdminApp() {
             setEditingLine,
             editingDevice,
             setEditingDevice,
+            showCreateCarrier,
+            setShowCreateCarrier,
+            editingCarrier,
+            setEditingCarrier,
             stops,
             setStops,
             resetStops: emptyStops,
@@ -592,7 +607,9 @@ export default function AdminApp() {
             setSalesStatus,
             loadSales: (pageNumber, overrideFrom, overrideTo) => { void loadPage("ventes", overrideFrom ?? salesFrom, overrideTo ?? salesTo, pageNumber); },
             loadJournees: (pageNumber) => { void loadPage("journees", salesFrom, salesTo, pageNumber); },
-            loadPlateforme: (overrideFrom, overrideTo) => { void loadPage("plateforme", overrideFrom ?? salesFrom, overrideTo ?? salesTo); },
+            // Partagé par les deux pages de l'espace plateforme ("plateforme" et "transporteurs", voir
+            // shared/admin-utils.js) : recharge toujours la page actuellement affichée, pas une page figée.
+            loadPlateforme: (overrideFrom, overrideTo) => { void loadPage(selectedPage, overrideFrom ?? salesFrom, overrideTo ?? salesTo); },
             // Pagination générique pour les listes principales qui n'ont pas de filtres propres
             // (bus, lignes, utilisateurs, appareils) : recharge la page actuellement affichée avec le
             // numéro de page demandé.

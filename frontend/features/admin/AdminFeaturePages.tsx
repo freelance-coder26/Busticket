@@ -41,6 +41,10 @@ type Props = {
   setEditingLine: (line: Line | null) => void;
   editingDevice: Device | null;
   setEditingDevice: (device: Device | null) => void;
+  showCreateCarrier: boolean;
+  setShowCreateCarrier: (value: boolean) => void;
+  editingCarrier: Carrier | null;
+  setEditingCarrier: (carrier: Carrier | null) => void;
   stops: Stop[];
   setStops: Dispatch<SetStateAction<Stop[]>>;
   resetStops: Stop[];
@@ -198,6 +202,7 @@ export default function AdminFeaturePages() {
     busRows, lineRows, tariffRows, userRows, deviceRows, serviceRows, saleRows, carrierRows,
     onBusSubmit, onLineSubmit, onTariffSubmit, onUserSubmit, onDeviceSubmit, onServiceSubmit, onCarrierSubmit,
     editingBus, setEditingBus, editingLine, setEditingLine, editingDevice, setEditingDevice,
+    showCreateCarrier, setShowCreateCarrier, editingCarrier, setEditingCarrier,
     stops, setStops, resetStops, networkValidated, validateNetwork, clearNetworkValidation,
     simBoarding, setSimBoarding, simDestination, setSimDestination, simDirection, setSimDirection, simFare, setSimFare,
     today, salesFrom, setSalesFrom, salesTo, setSalesTo, salesPage, setSalesPage,
@@ -211,12 +216,14 @@ export default function AdminFeaturePages() {
   const [userSearch, setUserSearch] = useState("");
   const [deviceSearch, setDeviceSearch] = useState("");
   const [serviceSearch, setServiceSearch] = useState("");
+  const [carrierSearch, setCarrierSearch] = useState("");
 
   const filteredBusRows = filterBySearch(busRows, busSearch, (bus) => `${bus.code} ${bus.nom}`);
   const filteredLineRows = filterBySearch(lineRows, lineSearch, (line) => `${line.nom} ${line.reperes.map((stop) => stop.nom).join(" ")}`);
   const filteredUserRows = filterBySearch(userRows, userSearch, (account) => `${account.nom} ${account.login} ${account.role}`);
   const filteredDeviceRows = filterBySearch(deviceRows, deviceSearch, (device) => `${device.nom} ${device.prefixeTicket} ${device.receveur?.nom ?? ""}`);
   const filteredServiceRows = filterBySearch(serviceRows, serviceSearch, (service) => `${service.bus?.code ?? ""} ${service.bus?.nom ?? ""} ${service.ligne?.nom ?? ""} ${service.receveur?.nom ?? ""}`);
+  const filteredCarrierRows = filterBySearch(carrierRows, carrierSearch, (carrier) => carrier.nom);
 
   // Le serveur génère toujours le nouveau mot de passe (voir backend/src/routes/utilisateurs.js) :
   // affiché une seule fois ici, jamais retrouvable ensuite.
@@ -226,6 +233,17 @@ export default function AdminFeaturePages() {
     const password = result?.utilisateur?.motDePasseGenere;
     if (password) {
       requestInfo(`Nouveau mot de passe de ${account.nom} : ${password}\n\nNotez-le ou transmettez-le maintenant : il ne sera plus jamais affiché.`);
+    }
+  }
+
+  // Même principe pour le compte principal (rôle TRANSPORTEUR) d'une organisation : voir
+  // backend/src/routes/transporteurs.js, PATCH avec reinitialiserMotDePasse.
+  async function resetCarrierPassword(carrier: Carrier) {
+    const result = await runAction(`/transporteurs/${carrier.id}`, "PATCH", { reinitialiserMotDePasse: true }, "Mot de passe réinitialisé.") as
+      { comptePrincipal?: { motDePasseGenere?: string } } | undefined;
+    const password = result?.comptePrincipal?.motDePasseGenere;
+    if (password) {
+      requestInfo(`Nouveau mot de passe du compte principal de ${carrier.nom} : ${password}\n\nNotez-le ou transmettez-le maintenant : il ne sera plus jamais affiché.`);
     }
   }
 
@@ -495,7 +513,7 @@ export default function AdminFeaturePages() {
     const statsByCarrier = new Map((platformStats?.transporteurs ?? []).map((row) => [row.id, row]));
     return (
       <>
-        <PageHeading eyebrow="MAGBANA" title="Espace plateforme" description="Gérez les transporteurs et leur compte principal. Chaque transporteur reste cloisonné côté serveur." />
+        <PageHeading eyebrow="MAGBANA" title="Vue d’ensemble" description="Indicateurs agrégés de l’ensemble des transporteurs de la plateforme." />
         <Panel className="filter-panel dashboard-filter">
           <span className="filter-label">PÉRIODE</span>
           <Field label="Du" type="date" value={salesFrom} onChange={(event) => setSalesFrom(event.target.value)} />
@@ -504,35 +522,72 @@ export default function AdminFeaturePages() {
           <Button variant="quiet" onClick={() => loadPlateforme()} disabled={loading}>Actualiser ↻</Button>
         </Panel>
         {!platformStats ? <Panel><Empty>{loading ? "Chargement des indicateurs…" : "Les indicateurs ne sont pas disponibles."}</Empty></Panel> : (
-          <div className="stats-grid">
-            <StatCard label="Transporteurs actifs" value={platformStats.global.transporteursActifs.toString()} note="Sur l’ensemble de la plateforme" icon={<BusIcon />} tone="blue" />
-            <StatCard label="Recettes de la période" value={formatGnf(platformStats.global.recettesTotalesGnf)} note="Tous transporteurs confondus" icon={<WalletIcon />} tone="green" />
-            <StatCard label="Tickets vendus" value={platformStats.global.ticketsVendus.toLocaleString("fr-FR")} note="Ventes non annulées" icon={<TicketIcon />} tone="violet" />
-            <StatCard label="Services ouverts" value={platformStats.global.servicesOuverts.toString()} note="Actuellement, tous transporteurs" icon={<ClockIcon />} tone="gold" />
-          </div>
+          <>
+            <div className="stats-grid">
+              <StatCard label="Transporteurs actifs" value={platformStats.global.transporteursActifs.toString()} note="Sur l’ensemble de la plateforme" icon={<BusIcon />} tone="blue" />
+              <StatCard label="Recettes de la période" value={formatGnf(platformStats.global.recettesTotalesGnf)} note="Tous transporteurs confondus" icon={<WalletIcon />} tone="green" />
+              <StatCard label="Tickets vendus" value={platformStats.global.ticketsVendus.toLocaleString("fr-FR")} note="Ventes non annulées" icon={<TicketIcon />} tone="violet" />
+              <StatCard label="Services ouverts" value={platformStats.global.servicesOuverts.toString()} note="Actuellement, tous transporteurs" icon={<ClockIcon />} tone="gold" />
+            </div>
+            <Panel><PanelTitle title="Détail par transporteur" count={carrierRows.length} />
+              {carrierRows.length === 0 ? <Empty /> : <Table><thead><tr><th>ORGANISATION</th><th>BUS ACTIFS</th><th>RECEVEURS ACTIFS</th><th>TICKETS</th><th>RECETTES</th><th>DERNIÈRE VENTE</th><th>ACTIVITÉ</th><th>STATUT</th></tr></thead><tbody>{carrierRows.map((carrier) => {
+                const stats = statsByCarrier.get(carrier.id);
+                return <tr key={carrier.id}>
+                  <td><strong>{carrier.nom}</strong></td>
+                  <td>{stats?.busActifs ?? "—"}</td>
+                  <td>{stats?.receveursActifs ?? "—"}</td>
+                  <td>{stats?.tickets ?? "—"}</td>
+                  <td>{stats ? formatGnf(stats.recettesGnf) : "—"}</td>
+                  <td>{stats?.derniereVenteAt ? formatDate(stats.derniereVenteAt) : "Aucune vente"}</td>
+                  <td>{!carrier.actif ? "—" : stats?.silencieux ? <span className="status status-warning">Silencieux</span> : <span className="status status-active">Actif</span>}</td>
+                  <td><Status active={carrier.actif} /></td>
+                </tr>;
+              })}</tbody></Table>}
+            </Panel>
+          </>
         )}
-        <Panel><h2>Créer un transporteur</h2><form className="form-grid" onSubmit={onCarrierSubmit}>
-          <Field label="Nom du transporteur" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
-          <Field label="Nom du compte principal" value={form.nomPrincipal ?? ""} onChange={(event) => setValue("nomPrincipal", event.target.value)} required />
-          <Field label="Identifiant principal" value={form.loginPrincipal ?? ""} onChange={(event) => setValue("loginPrincipal", event.target.value)} required />
-          <p className="muted">Le mot de passe est généré automatiquement et affiché une seule fois à la création.</p>
-          <div className="form-actions"><Button type="submit" disabled={loading}>Créer le transporteur</Button></div>
-        </form></Panel>
-        <Panel><PanelTitle title="Transporteurs" count={carrierRows.length} />
-          {carrierRows.length === 0 ? <Empty /> : <Table><thead><tr><th>ORGANISATION</th><th>BUS ACTIFS</th><th>RECEVEURS ACTIFS</th><th>TICKETS</th><th>RECETTES</th><th>DERNIÈRE VENTE</th><th>ACTIVITÉ</th><th>STATUT</th><th /></tr></thead><tbody>{carrierRows.map((carrier) => {
-            const stats = statsByCarrier.get(carrier.id);
-            return <tr key={carrier.id}>
+      </>
+    );
+  }
+
+  if (page === "transporteurs") {
+    const editorOpen = showCreateCarrier || editingCarrier !== null;
+    return (
+      <>
+        <PageHeading
+          eyebrow="MAGBANA" title="Transporteurs"
+          description="Gérez les transporteurs et leur compte principal. Chaque transporteur reste cloisonné côté serveur."
+          action={!editorOpen && <Button size="lg" onClick={() => setShowCreateCarrier(true)}>+ Nouveau transporteur</Button>}
+        />
+        {editorOpen && (
+          <Panel><h2>{editingCarrier ? "Modifier le transporteur" : "Nouveau transporteur"}</h2><form className="form-grid" onSubmit={onCarrierSubmit}>
+            <Field label="Nom du transporteur" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
+            {!editingCarrier && (
+              <>
+                <Field label="Nom du compte principal" value={form.nomPrincipal ?? ""} onChange={(event) => setValue("nomPrincipal", event.target.value)} required />
+                <Field label="Identifiant principal" value={form.loginPrincipal ?? ""} onChange={(event) => setValue("loginPrincipal", event.target.value)} required />
+                <p className="muted">Le mot de passe est généré automatiquement et affiché une seule fois à la création.</p>
+              </>
+            )}
+            <div className="form-actions">
+              <Button type="submit" disabled={loading}>{editingCarrier ? "Enregistrer" : "Créer le transporteur"}</Button>
+              <Button variant="quiet" type="button" onClick={() => { setShowCreateCarrier(false); setEditingCarrier(null); clearForm(); }}>Annuler</Button>
+            </div>
+          </form></Panel>
+        )}
+        <Panel className="filter-panel"><Field label="Rechercher" placeholder="Nom du transporteur" value={carrierSearch} onChange={(event) => setCarrierSearch(event.target.value)} /></Panel>
+        <Panel><PanelTitle title="Transporteurs" count={filteredCarrierRows.length} />
+          {filteredCarrierRows.length === 0 ? <Empty>{carrierSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>ORGANISATION</th><th>STATUT</th><th /></tr></thead><tbody>{filteredCarrierRows.map((carrier) => (
+            <tr key={carrier.id}>
               <td><strong>{carrier.nom}</strong><small className="table-sub">{carrier.id}</small></td>
-              <td>{stats?.busActifs ?? "—"}</td>
-              <td>{stats?.receveursActifs ?? "—"}</td>
-              <td>{stats?.tickets ?? "—"}</td>
-              <td>{stats ? formatGnf(stats.recettesGnf) : "—"}</td>
-              <td>{stats?.derniereVenteAt ? formatDate(stats.derniereVenteAt) : "Aucune vente"}</td>
-              <td>{!carrier.actif ? "—" : stats?.silencieux ? <span className="status status-warning">Silencieux</span> : <span className="status status-active">Actif</span>}</td>
               <td><Status active={carrier.actif} /></td>
-              <td><Button variant="quiet" onClick={() => requestConfirm(`Confirmer la ${carrier.actif ? "désactivation" : "activation"} de ${carrier.nom} ?`, () => void runAction(`/transporteurs/${carrier.id}`, "PATCH", { actif: !carrier.actif }, carrier.actif ? "Transporteur désactivé." : "Transporteur activé."))}>{carrier.actif ? "Désactiver" : "Activer"}</Button></td>
-            </tr>;
-          })}</tbody></Table>}
+              <td className="row-actions">
+                <Button variant="quiet" onClick={() => { setShowCreateCarrier(false); setEditingCarrier(carrier); setValue("nom", carrier.nom); }}>Modifier</Button>
+                <Button variant="quiet" onClick={() => requestConfirm(`Réinitialiser le mot de passe du compte principal de ${carrier.nom} ? Un nouveau mot de passe sera généré.`, () => void resetCarrierPassword(carrier))}>Réinitialiser le mot de passe</Button>
+                <Button variant="quiet" onClick={() => requestConfirm(`Confirmer la ${carrier.actif ? "désactivation" : "activation"} de ${carrier.nom} ?`, () => void runAction(`/transporteurs/${carrier.id}`, "PATCH", { actif: !carrier.actif }, carrier.actif ? "Transporteur désactivé." : "Transporteur activé."))}>{carrier.actif ? "Désactiver" : "Activer"}</Button>
+              </td>
+            </tr>
+          ))}</tbody></Table>}
         </Panel>
       </>
     );

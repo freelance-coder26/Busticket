@@ -66,9 +66,10 @@ export function LogoutIcon({ size = 14 }: IconProps) {
 export function Button({
   children,
   variant = "primary",
+  size,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "quiet" | "danger" }) {
-  return <button className={`button button-${variant}`} {...props}>{children}</button>;
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "quiet" | "danger"; size?: "lg" }) {
+  return <button className={`button button-${variant}${size ? ` button-${size}` : ""}`} {...props}>{children}</button>;
 }
 
 export function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -108,8 +109,8 @@ export function SelectField({
   );
 }
 
-export function PageHeading({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) {
-  return <div className="page-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p className="muted">{description}</p></div><div className="heading-accent">M.</div></div>;
+export function PageHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: ReactNode }) {
+  return <div className="page-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p className="muted">{description}</p></div><div className="page-heading-right">{action}<div className="heading-accent">M.</div></div></div>;
 }
 
 export function PanelTitle({ title, count }: { title: string; count: number }) {

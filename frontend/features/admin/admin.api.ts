@@ -131,6 +131,8 @@ export async function loadAdminPage({
     return apiRequest<{ evenements: AuditEvent[]; page: number; limite: number; total: number }>("/journal-audit?page=1&limit=50");
   }
 
+  // "plateforme" (Vue d'ensemble, avec les indicateurs par période) et "transporteurs" (gestion pure :
+  // création, modification, activation) sont deux pages distinctes de la sidebar, voir shared/admin-utils.js.
   if (page === "plateforme") {
     const query = new URLSearchParams({ du: from, au: to });
     const [carriersResult, stats] = await Promise.all([
@@ -138,6 +140,10 @@ export async function loadAdminPage({
       apiRequest<PlatformStats>(`/transporteurs/stats?${query.toString()}`),
     ]);
     return { ...carriersResult, stats };
+  }
+
+  if (page === "transporteurs") {
+    return apiRequest<{ transporteurs: Carrier[] }>("/transporteurs");
   }
 
   const route = page === "lignes" ? "lignes" : page;

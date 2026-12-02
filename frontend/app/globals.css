@@ -172,6 +172,7 @@ button:disabled { cursor: wait; opacity: .65; }
 .button-quiet:hover:not(:disabled) { border-color: #aab4d6; background: #f3f5fa; }
 .button-danger { color: #ad4b48; border-color: #f0dfde; background: #fff; }
 .button-danger:hover:not(:disabled) { background: #fff4f3; }
+.button-lg { min-height: 48px; padding: 0 20px; font-size: 14px; }
 .text-button { padding: 0; border: 0; color: var(--navy); background: transparent; font-size: 10px; font-weight: 700; }
 .text-button:hover { color: var(--navy-dark); }
 .table-scroll { width: 100%; overflow-x: auto; }

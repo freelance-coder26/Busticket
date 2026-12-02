@@ -110,14 +110,48 @@ router.post("/transporteurs", authenticate, authorize("transporteurs"), async (r
 });
 router.patch("/transporteurs/:id", authenticate, authorize("transporteurs"), async (request, response) => {
   const id = parseBody(idSchema, request.params.id);
-  const input = parseBody(z.object({ nom: nomSchema.optional(), actif: z.boolean().optional() }).strict().refine(
+  const input = parseBody(z.object({
+    nom: nomSchema.optional(),
+    actif: z.boolean().optional(),
+    // Réinitialise le mot de passe du compte principal (role TRANSPORTEUR) de cette organisation. Le
+    // serveur génère toujours le nouveau mot de passe, jamais la plateforme qui déclenche l'action (voir
+    // utils/generate-password.js), et impose son changement à la prochaine connexion : la plateforme ne
+    // doit pas en garder une connaissance durable (même raisonnement qu'à la création, voir POST ci-dessus).
+    reinitialiserMotDePasse: z.literal(true).optional(),
+  }).strict().refine(
     (value) => Object.keys(value).length > 0,
     "Au moins un champ doit être modifié.",
   ), request.body);
+  const { reinitialiserMotDePasse, ...fields } = input;
+
+  if (reinitialiserMotDePasse) {
+    const motDePasseGenere = generatePassword();
+    const comptePrincipal = await prisma.$transaction(async (transaction) => {
+      const compte = await transaction.utilisateur.findFirst({ where: { transporteurId: id, role: "TRANSPORTEUR" } });
+      if (!compte) throw new HttpError(404, "Compte principal introuvable pour ce transporteur.", "COMPTE_PRINCIPAL_INTROUVABLE");
+      const updated = await transaction.utilisateur.update({
+        where: { id: compte.id },
+        data: { motDePasseHash: await bcrypt.hash(motDePasseGenere, 12), doitChangerMotDePasse: true },
+        select: { id: true, login: true },
+      });
+      await writeAudit(transaction, {
+        transporteurId: id,
+        acteurId: request.user.id,
+        action: "UTILISATEUR_MODIFIE",
+        entite: "Utilisateur",
+        entiteId: updated.id,
+        apres: { motDePasseModifie: true },
+      });
+      return updated;
+    });
+    response.json({ comptePrincipal: { ...comptePrincipal, motDePasseGenere } });
+    return;
+  }
+
   const result = await prisma.$transaction(async (transaction) => {
     const before = await transaction.transporteur.findUnique({ where: { id } });
     if (!before) throw new HttpError(404, "Transporteur introuvable.", "TRANSPORTEUR_INTROUVABLE");
-    const after = await transaction.transporteur.update({ where: { id }, data: input });
+    const after = await transaction.transporteur.update({ where: { id }, data: fields });
     await writeAudit(transaction, {
       transporteurId: id,
       acteurId: request.user.id,
