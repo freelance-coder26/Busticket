@@ -557,7 +557,7 @@ export default function AdminFeaturePages() {
         <PageHeading
           eyebrow="MAGBANA" title="Transporteurs"
           description="Gérez les transporteurs et leur compte principal. Chaque transporteur reste cloisonné côté serveur."
-          action={!editorOpen && <Button size="lg" onClick={() => setShowCreateCarrier(true)}>+ Nouveau transporteur</Button>}
+          action={!editorOpen && <Button onClick={() => setShowCreateCarrier(true)}>+ Nouveau transporteur</Button>}
         />
         {editorOpen && (
           <Panel><h2>{editingCarrier ? "Modifier le transporteur" : "Nouveau transporteur"}</h2><form className="form-grid" onSubmit={onCarrierSubmit}>

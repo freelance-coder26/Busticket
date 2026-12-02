@@ -66,10 +66,9 @@ export function LogoutIcon({ size = 14 }: IconProps) {
 export function Button({
   children,
   variant = "primary",
-  size,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "quiet" | "danger"; size?: "lg" }) {
-  return <button className={`button button-${variant}${size ? ` button-${size}` : ""}`} {...props}>{children}</button>;
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "quiet" | "danger" }) {
+  return <button className={`button button-${variant}`} {...props}>{children}</button>;
 }
 
 export function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
