@@ -32,8 +32,12 @@ export function readRefreshCookie(request) {
 }
 
 // Le chemin couvre /api et /api/v1 : le cookie reste valide quel que soit le préfixe appelé par le client.
-export function writeRefreshCookie(response, token, maxAgeMs) {
-  response.cookie(REFRESH_COOKIE_NAME, token, { ...REFRESH_COOKIE_OPTIONS, maxAge: maxAgeMs });
+// remember=false (case « Rester connecté » décochée) omet maxAge : le navigateur traite alors le cookie
+// comme un cookie de session, supprimé à sa fermeture. Le jeton garde sa durée de vie normale côté
+// serveur (voir JetonRefresh.expireAt) : seule sa persistance dans le navigateur change.
+export function writeRefreshCookie(response, token, maxAgeMs, remember = true) {
+  const options = remember ? { ...REFRESH_COOKIE_OPTIONS, maxAge: maxAgeMs } : { ...REFRESH_COOKIE_OPTIONS };
+  response.cookie(REFRESH_COOKIE_NAME, token, options);
 }
 
 export function clearRefreshCookie(response) {

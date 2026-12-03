@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { authenticateMotDePasseEnAttenteAutorise } from "../middleware/authenticate.js";
 import { HttpError } from "../utils/http-error.js";
-import { parseBody } from "../utils/validation.js";
+import { motDePasseTropFaible, parseBody } from "../utils/validation.js";
 import { createTokenPair, hashRefreshToken } from "../services/auth-tokens.js";
 import { clearRefreshCookie, readRefreshCookie, writeRefreshCookie } from "../utils/cookies.js";
 import { REFRESH_TOKEN_TTL_DAYS } from "../config/business.js";
@@ -21,11 +21,33 @@ const loginSchema = z.object({
   // AVANT d'émettre des jetons, plutôt que de les délivrer puis de les ignorer côté client — avec le
   // même message générique qu'un échec d'identifiants (voir plus bas).
   espace: z.enum(["plateforme", "standard"]).optional(),
+  // Case « Rester connecté » : vrai par défaut (comportement historique). Faux pose un cookie de
+  // renouvellement de session (supprimé à la fermeture du navigateur) au lieu d'un cookie de 30 jours.
+  remember: z.boolean().optional(),
 }).strict();
 const REFRESH_TTL_MS = REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
 // Hash bcrypt (coût 12) factice : comparé même quand le login n'existe pas, pour que le temps de réponse
 // ne révèle pas si c'est le compte ou le mot de passe qui est incorrect.
 const DUMMY_PASSWORD_HASH = "$2a$12$CwTycUXWue0Thq9StjUM0uJ8w0M4m0R/9BY9pJyaMz7z6v/OqBq9S";
+// Verrouillage de compte (section 3 du cahier des charges) : 5 échecs sur le MÊME identifiant posent
+// un blocage de 15 minutes, remis à zéro à la connexion réussie. Un identifiant inexistant n'a pas de
+// ligne à verrouiller ; il reste couvert par la seule limitation de débit par IP (voir app.js).
+const TENTATIVES_MAX = 5;
+const VERROUILLAGE_MS = 15 * 60 * 1000;
+
+async function enregistrerEchecConnexion(userId) {
+  const { tentativesEchouees } = await prisma.utilisateur.update({
+    where: { id: userId },
+    data: { tentativesEchouees: { increment: 1 } },
+    select: { tentativesEchouees: true },
+  });
+  if (tentativesEchouees >= TENTATIVES_MAX) {
+    await prisma.utilisateur.update({
+      where: { id: userId },
+      data: { verrouJusqua: new Date(Date.now() + VERROUILLAGE_MS) },
+    });
+  }
+}
 
 function publicUser(user) {
   return {
@@ -44,7 +66,15 @@ router.post("/login", async (request, response) => {
   const user = await prisma.utilisateur.findFirst({
     where: { login: input.login },
   });
+
+  if (user?.verrouJusqua && user.verrouJusqua > new Date()) {
+    throw new HttpError(423, "Trop de tentatives. Réessayez dans quelques minutes.", "COMPTE_VERROUILLE");
+  }
+
   const passwordOk = await bcrypt.compare(input.motDePasse, user?.motDePasseHash ?? DUMMY_PASSWORD_HASH);
+  if (user && !passwordOk) {
+    await enregistrerEchecConnexion(user.id);
+  }
   if (!user || !user.actif || !passwordOk) {
     throw new HttpError(401, "Identifiants incorrects.", "IDENTIFIANTS_INVALIDES");
   }
@@ -64,8 +94,16 @@ router.post("/login", async (request, response) => {
     throw new HttpError(401, "Identifiants incorrects.", "IDENTIFIANTS_INVALIDES");
   }
 
+  const remember = input.remember ?? true;
   const tokens = await prisma.$transaction(async (transaction) => {
-    const pair = await createTokenPair(transaction, user);
+    // Connexion réussie : le compteur d'échecs et le verrouillage éventuel n'ont plus lieu d'être.
+    if (user.tentativesEchouees > 0 || user.verrouJusqua) {
+      await transaction.utilisateur.update({
+        where: { id: user.id },
+        data: { tentativesEchouees: 0, verrouJusqua: null },
+      });
+    }
+    const pair = await createTokenPair(transaction, user, { remember });
     // Seule la connexion d'un receveur alimente l'activité récente du tableau de bord transporteur
     // (voir routes/dashboard.js) : celle d'un transporteur/gestionnaire/contrôleur n'intéresse personne d'autre.
     if (user.transporteurId && user.role === "RECEVEUR") {
@@ -79,7 +117,7 @@ router.post("/login", async (request, response) => {
     }
     return pair;
   });
-  writeRefreshCookie(response, tokens.refreshToken, REFRESH_TTL_MS);
+  writeRefreshCookie(response, tokens.refreshToken, REFRESH_TTL_MS, remember);
   response.json({ utilisateur: publicUser(user), accessToken: tokens.accessToken });
 });
 
@@ -125,10 +163,12 @@ router.post("/refresh", verifyOrigin, async (request, response) => {
     if (revoked.count !== 1) {
       throw new HttpError(401, "Jeton de renouvellement déjà utilisé.", "REFRESH_INVALIDE");
     }
-    const tokens = await createTokenPair(transaction, stored.utilisateur);
+    // La préférence « Rester connecté » d'origine est reportée sur le jeton renouvelé, sinon un simple
+    // renouvellement automatique transformerait silencieusement un cookie de session en cookie de 30 jours.
+    const tokens = await createTokenPair(transaction, stored.utilisateur, { remember: stored.remember });
     return { utilisateur: publicUser(stored.utilisateur), tokens };
   });
-  writeRefreshCookie(response, result.tokens.refreshToken, REFRESH_TTL_MS);
+  writeRefreshCookie(response, result.tokens.refreshToken, REFRESH_TTL_MS, result.tokens.remember);
   response.json({ utilisateur: result.utilisateur, accessToken: result.tokens.accessToken });
 });
 
@@ -173,11 +213,21 @@ router.post("/changer-mot-de-passe", authenticateMotDePasseEnAttenteAutorise, as
   if (!motDePasseOk) {
     throw new HttpError(401, "Mot de passe actuel incorrect.", "MOT_DE_PASSE_ACTUEL_INVALIDE");
   }
+  const raisonFaiblesse = motDePasseTropFaible(input.nouveauMotDePasse, user.login);
+  if (raisonFaiblesse) {
+    throw new HttpError(400, raisonFaiblesse, "MOT_DE_PASSE_TROP_FAIBLE");
+  }
   const motDePasseHash = await bcrypt.hash(input.nouveauMotDePasse, 12);
   const updated = await prisma.$transaction(async (transaction) => {
     const after = await transaction.utilisateur.update({
       where: { id: user.id },
       data: { motDePasseHash, doitChangerMotDePasse: false },
+    });
+    // Un mot de passe changé invalide toute autre session ouverte avec l'ancien (section 3 du cahier
+    // des charges) : seule celle qui vient de le changer continue, via son jeton d'accès déjà en main.
+    await transaction.jetonRefresh.updateMany({
+      where: { utilisateurId: user.id, revoqueAt: null },
+      data: { revoqueAt: new Date() },
     });
     if (after.transporteurId) {
       await writeAudit(transaction, {

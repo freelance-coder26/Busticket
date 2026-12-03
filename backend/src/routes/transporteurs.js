@@ -131,8 +131,19 @@ router.patch("/transporteurs/:id", authenticate, authorize("transporteurs"), asy
       if (!compte) throw new HttpError(404, "Compte principal introuvable pour ce transporteur.", "COMPTE_PRINCIPAL_INTROUVABLE");
       const updated = await transaction.utilisateur.update({
         where: { id: compte.id },
-        data: { motDePasseHash: await bcrypt.hash(motDePasseGenere, 12), doitChangerMotDePasse: true },
+        data: {
+          motDePasseHash: await bcrypt.hash(motDePasseGenere, 12),
+          doitChangerMotDePasse: true,
+          tentativesEchouees: 0,
+          verrouJusqua: null,
+        },
         select: { id: true, login: true },
+      });
+      // Réinitialisation par la plateforme : toutes les sessions ouvertes avec l'ancien mot de passe
+      // sont coupées (section 3 du cahier des charges).
+      await transaction.jetonRefresh.updateMany({
+        where: { utilisateurId: compte.id, revoqueAt: null },
+        data: { revoqueAt: new Date() },
       });
       await writeAudit(transaction, {
         transporteurId: id,

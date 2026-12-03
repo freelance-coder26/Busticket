@@ -163,6 +163,18 @@ router.patch("/utilisateurs/:id", authenticate, authorize("utilisateurs"), async
       },
       select: { id: true, login: true, telephone: true, nom: true, role: true, actif: true, busId: true },
     });
+    if (motDePasseGenere) {
+      // Réinitialisation par un tiers : toutes les sessions ouvertes avec l'ancien mot de passe sont
+      // coupées (section 3 du cahier des charges), le compteur d'échecs/verrouillage est aussi levé.
+      await transaction.jetonRefresh.updateMany({
+        where: { utilisateurId: id, revoqueAt: null },
+        data: { revoqueAt: new Date() },
+      });
+      await transaction.utilisateur.update({
+        where: { id },
+        data: { tentativesEchouees: 0, verrouJusqua: null },
+      });
+    }
     await writeAudit(transaction, {
       transporteurId: tenant,
       acteurId: request.user.id,

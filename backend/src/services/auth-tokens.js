@@ -15,7 +15,7 @@ export function hashRefreshToken(token) {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export async function createTokenPair(transaction, user) {
+export async function createTokenPair(transaction, user, { remember = true } = {}) {
   const accessToken = jwt.sign(
     { role: user.role, transporteurId: user.transporteurId },
     accessSecret(),
@@ -30,7 +30,8 @@ export async function createTokenPair(transaction, user) {
       utilisateurId: user.id,
       empreinte: hashRefreshToken(refreshToken),
       expireAt,
+      remember,
     },
   });
-  return { accessToken, refreshToken, expireAt };
+  return { accessToken, refreshToken, expireAt, remember };
 }

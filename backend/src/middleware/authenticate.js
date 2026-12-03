@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { prisma } from "../db.js";
 import { HttpError } from "../utils/http-error.js";
 import { getCachedTransporteurActif, setCachedTransporteurActif } from "../config/transporteur-actif-cache.js";
+import { OFFLINE_SESSION_MAX_DAYS } from "../config/business.js";
 
 function accessSecret() {
   const secret = process.env.JWT_ACCESS_SECRET;
@@ -75,4 +76,32 @@ export const authenticate = wrapAuthMiddleware(async (request) => {
 
 export const authenticateMotDePasseEnAttenteAutorise = wrapAuthMiddleware(async (request) => {
   request.user = await resolveUser(request);
+});
+
+// Règle « jamais de perte de ventes hors ligne » (voir POST /sync/ventes) : un appareil resté hors
+// ligne ne peut pas renouveler son jeton d'accès (15 minutes de vie normale) ni se reconnecter si le
+// compte a été désactivé entre-temps. Cette variante accepte donc un jeton déjà expiré, et même un
+// compte désactivé, à condition que le jeton reste signé par le serveur et n'ait pas plus de
+// OFFLINE_SESSION_MAX_DAYS jours — ce qui couvre exactement la fenêtre de grâce hors ligne annoncée au
+// receveur. Elle ne doit JAMAIS être utilisée pour autoriser une connexion ou une action nouvelle,
+// seulement pour accepter des ventes déjà faites sur l'appareil avant la révocation.
+export const authenticateSynchronisationVentes = wrapAuthMiddleware(async (request) => {
+  const token = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+  if (!token) throw new HttpError(401, "Authentification requise.", "AUTHENTIFICATION_REQUISE");
+
+  const claims = jwt.verify(token, accessSecret(), { algorithms: ["HS256"], ignoreExpiration: true });
+  if (typeof claims !== "object" || typeof claims.sub !== "string" || typeof claims.iat !== "number") {
+    throw new HttpError(401, "Jeton invalide.", "JETON_INVALIDE");
+  }
+  const ageMs = Date.now() - claims.iat * 1000;
+  if (ageMs < 0 || ageMs > OFFLINE_SESSION_MAX_DAYS * 24 * 60 * 60 * 1000) {
+    throw new HttpError(401, "Jeton de synchronisation trop ancien.", "JETON_INVALIDE");
+  }
+
+  const user = await prisma.utilisateur.findFirst({
+    where: { id: claims.sub, transporteurId: claims.transporteurId ?? null },
+    select: { id: true, transporteurId: true, login: true, nom: true, role: true, actif: true, doitChangerMotDePasse: true },
+  });
+  if (!user) throw new HttpError(401, "Compte introuvable.", "COMPTE_INACTIF");
+  request.user = user;
 });

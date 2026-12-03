@@ -25,3 +25,25 @@ export const telephoneGuineenSchema = z
 // Date calendaire (AAAA-MM-JJ) sans heure, utilisée pour les bornes d'une attribution chauffeur ↔ bus
 // (voir services/chauffeurs.js : la notion d'heure n'existe pas pour ce cahier des charges).
 export const dateJourSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La date doit être au format AAAA-MM-JJ.");
+
+// Mots de passe triviaux refusés en plus de la longueur minimale (voir POST /auth/changer-mot-de-passe,
+// seule route où une personne choisit elle-même son mot de passe — les mots de passe provisoires sont
+// eux toujours générés par le serveur, voir utils/generate-password.js). Liste volontairement courte :
+// la longueur minimale de 8 caractères reste la protection principale.
+const MOTS_DE_PASSE_TRIVIAUX = new Set([
+  "12345678", "123456789", "1234567890", "00000000", "11111111",
+  "password", "motdepasse", "azertyuiop", "qwertyuiop",
+]);
+
+// Refuse un mot de passe identique (insensible à la casse) à l'identifiant de connexion, ou présent
+// dans la liste de mots de passe triviaux ci-dessus. Retourne un message d'erreur, ou null si valide.
+export function motDePasseTropFaible(motDePasse, login) {
+  const normalise = motDePasse.trim().toLowerCase();
+  if (normalise === login.trim().toLowerCase()) {
+    return "Le mot de passe ne peut pas être identique à votre identifiant.";
+  }
+  if (MOTS_DE_PASSE_TRIVIAUX.has(normalise)) {
+    return "Ce mot de passe est trop simple, choisissez-en un autre.";
+  }
+  return null;
+}

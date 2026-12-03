@@ -8,7 +8,7 @@ function configuredInteger(name, fallback, minimum = 1) {
 }
 
 export const DEFAULT_FARE_GNF = configuredInteger("DEFAULT_FARE_GNF", 2000);
-export const OFFLINE_SESSION_MAX_DAYS = configuredInteger("OFFLINE_SESSION_MAX_DAYS", 7);
+export const OFFLINE_SESSION_MAX_DAYS = configuredInteger("OFFLINE_SESSION_MAX_DAYS", 14);
 export const CLOCK_SKEW_WARNING_MS = configuredInteger("CLOCK_SKEW_WARNING_MS", 5 * 60 * 1000, 0);
 // Nombre de boutons de prix affichés sur l'écran de vente du receveur (1 à N tronçons). Un paramètre,
 // jamais une valeur codée en dur dans l'interface : chaque bouton = n tronçons × tarif unitaire du service.

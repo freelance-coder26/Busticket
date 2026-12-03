@@ -2,7 +2,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { authenticate } from "../middleware/authenticate.js";
+import { authenticate, authenticateSynchronisationVentes } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import { writeAudit } from "../services/audit.js";
 import { matchesSale, synchronizeSale } from "../services/sales.js";
@@ -31,7 +31,11 @@ const syncSchema = z.object({ ventes: z.array(z.unknown()).min(1).max(100) }).st
 const cancelSchema = z.object({ motif: z.string().trim().min(3, "Le motif est obligatoire.").max(500) }).strict();
 
 // Chaque vente échoue indépendamment afin que l'appareil garde une réponse exploitable par identifiant.
-router.post("/sync/ventes", authenticate, async (request, response) => {
+// Authentification volontairement tolérante (voir authenticateSynchronisationVentes) : un compte
+// désactivé après la vente doit tout de même pouvoir livrer ce qu'il a déjà vendu hors ligne. Cette
+// route ne doit jamais permettre d'ouvrir un nouveau trajet ni de se reconnecter — seulement de
+// pousser des ventes déjà faites (voir synchronizeSale, qui exige un service encore OUVERT).
+router.post("/sync/ventes", authenticateSynchronisationVentes, async (request, response) => {
   if (request.user.role !== "RECEVEUR") {
     throw new HttpError(403, "Seul un receveur peut synchroniser des ventes.", "DROITS_INSUFFISANTS");
   }

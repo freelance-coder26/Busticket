@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Capacitor } from "@capacitor/core";
 import { apiRequest, getSession, setSession } from "../services/api.js";
 import { BusIcon, Field, ReportIcon, WalletIcon } from "../features/admin/admin-ui";
 
@@ -48,6 +49,10 @@ function EyeOffIcon() {
 
 export default function LoginPage() {
   const router = useRouter();
+  // L'app receveur (Capacitor) partage cet écran avec le web (décision retenue : pas d'écran séparé),
+  // mais reste connectée par défaut (voir décisions §2/§4) : pas de case « Rester connecté » à décocher,
+  // et le dépannage renvoie vers le transporteur plutôt que vers l'administrateur Magbana.
+  const isNativeApp = Capacitor.isNativePlatform();
   const [login, setLogin] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -81,9 +86,9 @@ export default function LoginPage() {
       // Même formulaire pour le transporteur/gestionnaire et pour le receveur : un seul point d'entrée.
       const session = await apiRequest<LoginResult>("/auth/login", {
         method: "POST",
-        body: { login, motDePasse, espace: "standard" },
+        body: { login, motDePasse, espace: "standard", remember: isNativeApp ? true : remember },
       });
-      setSession(session, remember);
+      setSession(session, isNativeApp ? true : remember);
       redirectAfterLogin(session.utilisateur, router);
     } catch (requestError) {
       setError(requestError instanceof Error
@@ -136,12 +141,12 @@ export default function LoginPage() {
 
             <form onSubmit={handleSubmit} className="form-stack">
               <Field
-                label="Téléphone ou e-mail"
+                label={isNativeApp ? "Identifiant" : "Téléphone ou e-mail"}
                 required
                 autoComplete="username"
                 value={login}
                 onChange={(e) => setLogin(e.target.value)}
-                placeholder="Ex. +224 622 00 00 00"
+                placeholder={isNativeApp ? "Fourni par votre transporteur" : "Ex. +224 622 00 00 00"}
               />
 
               <label className="field">
@@ -166,16 +171,20 @@ export default function LoginPage() {
               </label>
 
               <div className="login-options">
-                <label className="switch">
-                  <input
-                    type="checkbox"
-                    className="switch-input"
-                    checked={remember}
-                    onChange={(e) => setRemember(e.target.checked)}
-                  />
-                  <span className="switch-track" aria-hidden="true" />
-                  <span className="switch-text">Rester connecté</span>
-                </label>
+                {isNativeApp ? (
+                  <span />
+                ) : (
+                  <label className="switch">
+                    <input
+                      type="checkbox"
+                      className="switch-input"
+                      checked={remember}
+                      onChange={(e) => setRemember(e.target.checked)}
+                    />
+                    <span className="switch-track" aria-hidden="true" />
+                    <span className="switch-text">Rester connecté</span>
+                  </label>
+                )}
                 <button type="button" className="text-link" onClick={() => setShowForgotHelp((value) => !value)}>
                   Mot de passe oublié ?
                 </button>
@@ -183,7 +192,9 @@ export default function LoginPage() {
 
               {showForgotHelp && (
                 <p className="login-help-note">
-                  Seul l’administrateur Magbana peut réinitialiser votre mot de passe : contactez-le.
+                  {isNativeApp
+                    ? "Contactez votre transporteur : lui seul peut réinitialiser votre mot de passe."
+                    : "Seul l’administrateur Magbana peut réinitialiser votre mot de passe : contactez-le."}
                 </p>
               )}
 
@@ -192,17 +203,21 @@ export default function LoginPage() {
               </button>
             </form>
 
-            <p className="login-footnote">
-              Pas encore d’accès ? Votre accès est créé par l’administrateur Magbana.
-            </p>
+            {!isNativeApp && (
+              <>
+                <p className="login-footnote">
+                  Pas encore d’accès ? Votre accès est créé par l’administrateur Magbana.
+                </p>
 
-            <div className="login-receiver-note">
-              <span className="login-receiver-icon"><BusIcon size={18} /></span>
-              <div>
-                <strong>Vous êtes receveur ?</strong>
-                <p>Connectez-vous ici avec les identifiants fournis par votre transporteur.</p>
-              </div>
-            </div>
+                <div className="login-receiver-note">
+                  <span className="login-receiver-icon"><BusIcon size={18} /></span>
+                  <div>
+                    <strong>Vous êtes receveur ?</strong>
+                    <p>Connectez-vous ici avec les identifiants fournis par votre transporteur.</p>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </div>
 

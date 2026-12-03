@@ -67,6 +67,12 @@ model Utilisateur {
   // lui-même (voir POST /auth/changer-mot-de-passe). Tant qu'il est vrai, authenticate() bloque
   // toute route autre que /auth/me, /auth/logout et /auth/changer-mot-de-passe.
   doitChangerMotDePasse       Boolean             @default(false)
+  // Compteur d'échecs consécutifs de connexion sur cet identifiant ; remis à zéro à chaque connexion
+  // réussie. Au 5e échec, verrouJusqua est posé 15 minutes dans le futur (voir routes/auth.js). Ne
+  // protège que les identifiants existants : un identifiant inconnu reste couvert par la seule
+  // limitation de débit par IP déjà en place sur /auth/login.
+  tentativesEchouees          Int                 @default(0)
+  verrouJusqua                DateTime?
   role                        Role
   actif                       Boolean             @default(true)
   // Un receveur n'exploite toujours qu'un seul bus physique ; cette attribution fixe (faite par le
@@ -364,6 +370,10 @@ model JetonRefresh {
   empreinte      String        @unique
   expireAt       DateTime
   revoqueAt      DateTime?
+  // Préférence « Rester connecté » au moment de la connexion/du renouvellement : reportée à chaque
+  // rotation (voir POST /auth/refresh) pour qu'un cookie de session (remember=false) ne devienne pas
+  // silencieusement persistant au premier renouvellement automatique.
+  remember       Boolean       @default(true)
   createdAt      DateTime      @default(now())
   transporteur   Transporteur? @relation(fields: [transporteurId], references: [id], onDelete: Cascade)
   utilisateur    Utilisateur   @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
