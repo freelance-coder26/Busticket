@@ -1,4 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+
+// Nœud de la topbar (AdminApp) où PageHeading porte son titre et son bouton d'action (voir plus bas) :
+// une seule bande d'en-tête pour toute l'app, jamais un en-tête par page qui défile avec son contenu
+// (section 6 du cahier des charges Équipe/Dashboard, demandé pour toutes les pages, pas seulement
+// Équipe/Dashboard). groupLabel = libellé du groupe de menu courant (ex. "Équipe", "Réseau" : voir
+// shared/admin-utils.js, ADMIN_GROUPS), affiché en petit au-dessus du titre, comme sur la maquette.
+// `slot: null` par défaut : un appel de PageHeading hors d'AdminApp (tests isolés) retombe sur un
+// rendu normal, inline.
+export const TopbarSlotContext = createContext<{ slot: HTMLDivElement | null; groupLabel: string | null }>({ slot: null, groupLabel: null });
 
 type IconProps = { size?: number };
 
@@ -49,6 +59,101 @@ export function SwapIcon({ size = 18 }: IconProps) {
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4 8h13l-3-3" />
       <path d="M20 16H7l3 3" />
+    </svg>
+  );
+}
+
+// Icônes ajoutées pour la nouvelle identité visuelle de l'espace transporteur (section 6 du cahier des
+// charges Équipe/Dashboard) : même grille 24, même trait 2 px arrondi que les icônes ci-dessus.
+export function DashboardIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="8" height="10" rx="1.5" />
+      <rect x="13" y="3" width="8" height="6" rx="1.5" />
+      <rect x="13" y="11" width="8" height="10" rx="1.5" />
+      <rect x="3" y="15" width="8" height="6" rx="1.5" />
+    </svg>
+  );
+}
+
+// Deux personnes : symbolise la page « Équipe » (chauffeurs + receveurs), dans le même style que les
+// autres icônes du jeu (voir docs/magbana-icones-planche.png, non fourni telle quelle dans ce dépôt).
+export function TeamIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="8.5" cy="7.5" r="3" />
+      <path d="M2.5 20v-1.5a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5V20" />
+      <circle cx="17" cy="8.5" r="2.3" />
+      <path d="M15.5 10.3A4.3 4.3 0 0 1 21.5 14v1.3" />
+    </svg>
+  );
+}
+
+export function RouteIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="5.5" cy="6" r="2" />
+      <circle cx="18.5" cy="18" r="2" />
+      <path d="M5.5 8v3a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4" strokeDasharray="2.5 2.5" />
+    </svg>
+  );
+}
+
+export function ReportIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 3h9l4 4v14H6Z" />
+      <path d="M15 3v4h4" />
+      <path d="M9 13h6M9 17h6M9 9h2" />
+    </svg>
+  );
+}
+
+export function PlusIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+export function SearchIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m20 20-4.3-4.3" />
+    </svg>
+  );
+}
+
+export function MoreIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.8" />
+      <circle cx="12" cy="12" r="1.8" />
+      <circle cx="19" cy="12" r="1.8" />
+    </svg>
+  );
+}
+
+// Appareil de vente (préfixe de ticket) : une tablette, pour distinguer la page « Appareils » du reste
+// de la sidebar une fois celle-ci à plat (plus de regroupement « Plus », voir AdminApp.tsx).
+export function DeviceIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M11 18h2" />
+    </svg>
+  );
+}
+
+// Journal d'audit : une liste à cocher, pour la distinguer des autres pages de type « rapport ».
+export function AuditIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 4h10v16H5V8Z" />
+      <path d="M9 4v4H5" />
+      <path d="m8.5 12.5 1.3 1.3L12.5 11" />
     </svg>
   );
 }
@@ -108,12 +213,52 @@ export function SelectField({
   );
 }
 
+// Titre de page + bouton d'action : porté dans la topbar partagée par toute l'app (une seule bande
+// d'en-tête, jamais un en-tête par page qui défile avec son contenu), via le contexte ci-dessus. Sans
+// topbar disponible (tests isolés d'une page), reste un rendu inline classique avec eyebrow/description.
 export function PageHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: ReactNode }) {
-  return <div className="page-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p className="muted">{description}</p></div><div className="page-heading-right">{action}<div className="heading-accent">M.</div></div></div>;
+  const { slot, groupLabel } = useContext(TopbarSlotContext);
+  if (slot) {
+    return createPortal(
+      <div className="page-heading page-heading-topbar">
+        <div className="page-heading-topbar-titles">
+          {groupLabel && <p className="topbar-breadcrumb">{groupLabel}</p>}
+          <h1>{title}</h1>
+        </div>
+        {action}
+      </div>,
+      slot,
+    );
+  }
+  return <div className="page-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p className="muted">{description}</p></div><div className="page-heading-right">{action}</div></div>;
 }
 
 export function PanelTitle({ title, count }: { title: string; count: number }) {
   return <div className="panel-title"><h2>{title}</h2><span className="count-pill">{count}</span></div>;
+}
+
+let formDialogIdSeed = 0;
+
+// Formulaire d'ajout/modification en fenêtre modale : le format commun à toute l'app (section 6, étendu
+// depuis la page Équipe à chaque formulaire d'ajout — Bus, Lignes, Appareils, Services, Transporteurs…)
+// pour qu'aucun ne reste affiché en permanence dans le contenu. `wide` élargit la boîte pour un
+// formulaire à deux colonnes (ex. Lignes + simulateur de prix).
+export function FormDialog({ title, onClose, wide = false, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
+  const dialogRef = useDialogFocusTrap<HTMLElement>(onClose);
+  // Identifiant stable pour la durée de vie du composant (un seul appel par montage), sans dépendre
+  // d'un id React externe à fournir à chaque site d'appel.
+  const [titleId] = useState(() => `form-dialog-title-${++formDialogIdSeed}`);
+  return (
+    <div className="detail-overlay" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section ref={dialogRef} tabIndex={-1} className={`detail-dialog ${wide ? "detail-dialog-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className="panel-title">
+          <h2 id={titleId}>{title}</h2>
+          <button className="alert-close" type="button" onClick={onClose} aria-label="Fermer">×</button>
+        </div>
+        {children}
+      </section>
+    </div>
+  );
 }
 
 function isoDate(date: Date) {
@@ -156,8 +301,41 @@ export function Pagination({ page, total, pageSize, loading, onChange }: {
 export function Status({ active }: { active: boolean }) {
   return <span className={`status ${active ? "status-active" : "status-inactive"}`}>{active ? "Actif" : "Inactif"}</span>;
 }
+
+export type RowMenuAction = { label: string; onClick: () => void; danger?: boolean } | null;
+
+// Menu « ⋯ » en bout de ligne de tableau (maquette Équipe) : <details>/<summary> natif, sans état React
+// ni gestion de fermeture au clic extérieur — même principe déjà utilisé par le panneau imprimante de
+// l'app receveur (voir ReceiverPrinterPanel.tsx), qui ferme simplement au prochain clic sur le résumé.
+export function RowMenu({ actions, label = "Actions" }: { actions: RowMenuAction[]; label?: string }) {
+  const visible = actions.filter((action): action is Exclude<RowMenuAction, null> => action !== null);
+  return (
+    <details className="row-menu">
+      <summary aria-label={label}><MoreIcon size={16} /></summary>
+      <div className="row-menu-list" role="menu">
+        {visible.map((action) => (
+          <button
+            key={action.label}
+            type="button"
+            role="menuitem"
+            className={`row-menu-item ${action.danger ? "row-menu-item-danger" : ""}`}
+            // Ferme le <details> parent avant d'exécuter l'action (ex. une confirmation) : sinon le
+            // menu resterait ouvert visuellement derrière la boîte de dialogue.
+            onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); action.onClick(); }}
+          >
+            {action.label}
+          </button>
+        ))}
+      </div>
+    </details>
+  );
+}
 export type ConfirmRequest = { message: string; onConfirm: () => void };
-export type InfoRequest = { message: string };
+// password : mot de passe généré par le serveur à afficher une seule fois (création de compte ou
+// réinitialisation). Séparé du message pour que la boîte de dialogue puisse le présenter groupé par
+// blocs de 5 caractères, avec un bouton Copier, plutôt que noyé dans une phrase (section 3 du cahier
+// des charges). La valeur réelle transmise à l'API reste la chaîne brute, sans tiret.
+export type InfoRequest = { message: string; password?: string };
 export type PromptRequest = {
   message: string;
   onSubmit: (value: string) => void;
@@ -239,13 +417,41 @@ export function InfoDialog({ request, onClose }: { request: InfoRequest | null; 
   return <InfoDialogBody request={request} onClose={onClose} />;
 }
 
+// Groupement purement visuel (ex. « KR7M-4TPX ») : la valeur copiée ou transmise à l'API reste la
+// chaîne brute, sans tiret — seul l'affichage est scindé en blocs de 5 caractères pour être plus
+// facile à lire ou dicter à l'oral.
+function groupePourAffichage(valeur: string): string {
+  return valeur.match(/.{1,5}/g)?.join("-") ?? valeur;
+}
+
 function InfoDialogBody({ request, onClose }: { request: InfoRequest; onClose: () => void }) {
   const dialogRef = useDialogFocusTrap<HTMLElement>(onClose);
+  const [copie, setCopie] = useState(false);
+
+  async function copierMotDePasse() {
+    if (!request.password) return;
+    try {
+      await navigator.clipboard.writeText(request.password);
+      setCopie(true);
+    } catch {
+      setCopie(false);
+    }
+  }
+
   return (
     <div className="detail-overlay" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section ref={dialogRef} tabIndex={-1} className="detail-dialog" role="alertdialog" aria-modal="true" aria-labelledby="info-dialog-title">
         <p id="info-dialog-title" style={{ whiteSpace: "pre-line" }}>{request.message}</p>
+        {request.password && (
+          <>
+            <p className="generated-password" aria-label="Mot de passe généré">{groupePourAffichage(request.password)}</p>
+            <p className="muted">À communiquer à la personne, il ne sera plus affiché.</p>
+          </>
+        )}
         <div className="form-actions">
+          {request.password && (
+            <Button variant="quiet" type="button" onClick={copierMotDePasse}>{copie ? "Copié !" : "Copier"}</Button>
+          )}
           <Button type="button" onClick={onClose}>J’ai noté</Button>
         </div>
       </section>

@@ -9,12 +9,14 @@ import busRoutes from "./routes/bus.js";
 import ligneRoutes from "./routes/lignes.js";
 import tarifRoutes from "./routes/tarifs.js";
 import utilisateurRoutes from "./routes/utilisateurs.js";
+import chauffeurRoutes from "./routes/chauffeurs.js";
 import appareilRoutes from "./routes/appareils.js";
 import serviceRoutes from "./routes/services.js";
 import journalAuditRoutes from "./routes/journal-audit.js";
 import salesRoutes from "./routes/sales.js";
 import reportRoutes from "./routes/reports.js";
 import journeeRoutes from "./routes/journees.js";
+import dashboardRoutes from "./routes/dashboard.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { requestId } from "./middleware/request-id.js";
 import { prisma } from "./db.js";
@@ -76,12 +78,14 @@ for (const prefix of API_PREFIXES) {
   app.use(prefix, ligneRoutes);
   app.use(prefix, tarifRoutes);
   app.use(prefix, utilisateurRoutes);
+  app.use(prefix, chauffeurRoutes);
   app.use(prefix, appareilRoutes);
   app.use(prefix, serviceRoutes);
   app.use(prefix, journalAuditRoutes);
   app.use(prefix, salesRoutes);
   app.use(prefix, reportRoutes);
   app.use(prefix, journeeRoutes);
+  app.use(prefix, dashboardRoutes);
 }
 
 app.use((_request, response) => response.status(404).json({ erreur: "Route introuvable.", code: "ROUTE_INTROUVABLE" }));

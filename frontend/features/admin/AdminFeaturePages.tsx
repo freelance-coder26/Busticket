@@ -2,7 +2,7 @@
 
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { formatDate, formatGnf, simulateFare, translateApiError, validateCancellationReason } from "../../../shared/admin-utils.js";
-import { BusIcon, Button, ClockIcon, DatePresets, Empty, Field, PageHeading, Pagination, Panel, PanelTitle, SelectField, Status, SwapIcon, Table, TicketIcon, WalletIcon, useDialogFocusTrap } from "./admin-ui";
+import { BusIcon, Button, ClockIcon, DatePresets, Empty, Field, FormDialog, PageHeading, Pagination, Panel, PanelTitle, SelectField, Status, SwapIcon, Table, TicketIcon, WalletIcon, useDialogFocusTrap } from "./admin-ui";
 import { useAdminContext } from "./admin-context";
 import { StatCard } from "./dashboard/Dashboard";
 import type { Account, AuditEvent, Bus, Carrier, Data, Device, Line, PlatformStats, RapportJournalierDetail, RapportJournalierResume, Sale, SaleDetail, Service, Stop, Tariff } from "./types";
@@ -19,11 +19,10 @@ type Props = {
   setError: (message: string) => void;
   requestConfirm: (message: string, onConfirm: () => void) => void;
   requestPrompt: (message: string, onSubmit: (value: string) => void, inputType?: "text" | "password") => void;
-  requestInfo: (message: string) => void;
+  requestInfo: (message: string, password?: string) => void;
   busRows: Bus[];
   lineRows: Line[];
   tariffRows: Tariff[];
-  userRows: Account[];
   deviceRows: Device[];
   serviceRows: Service[];
   saleRows: Sale[];
@@ -31,7 +30,6 @@ type Props = {
   onBusSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onLineSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onTariffSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  onUserSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onDeviceSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onServiceSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onCarrierSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -43,6 +41,16 @@ type Props = {
   setEditingDevice: (device: Device | null) => void;
   showCreateCarrier: boolean;
   setShowCreateCarrier: (value: boolean) => void;
+  showCreateBus: boolean;
+  setShowCreateBus: (value: boolean) => void;
+  showCreateLine: boolean;
+  setShowCreateLine: (value: boolean) => void;
+  showCreateDevice: boolean;
+  setShowCreateDevice: (value: boolean) => void;
+  showCreateService: boolean;
+  setShowCreateService: (value: boolean) => void;
+  showTariffForm: boolean;
+  setShowTariffForm: (value: boolean) => void;
   editingCarrier: Carrier | null;
   setEditingCarrier: (carrier: Carrier | null) => void;
   stops: Stop[];
@@ -199,10 +207,13 @@ function RapportDetailDialog({ rapport, onClose }: { rapport: RapportJournalierD
 export default function AdminFeaturePages() {
   const {
     page, role, data, form, setValue, clearForm, loading, runAction, setError, requestConfirm, requestPrompt, requestInfo,
-    busRows, lineRows, tariffRows, userRows, deviceRows, serviceRows, saleRows, carrierRows,
-    onBusSubmit, onLineSubmit, onTariffSubmit, onUserSubmit, onDeviceSubmit, onServiceSubmit, onCarrierSubmit,
+    busRows, lineRows, tariffRows, deviceRows, serviceRows, saleRows, carrierRows,
+    onBusSubmit, onLineSubmit, onTariffSubmit, onDeviceSubmit, onServiceSubmit, onCarrierSubmit,
     editingBus, setEditingBus, editingLine, setEditingLine, editingDevice, setEditingDevice,
     showCreateCarrier, setShowCreateCarrier, editingCarrier, setEditingCarrier,
+    showCreateBus, setShowCreateBus, showCreateLine, setShowCreateLine,
+    showCreateDevice, setShowCreateDevice, showCreateService, setShowCreateService,
+    showTariffForm, setShowTariffForm,
     stops, setStops, resetStops, networkValidated, validateNetwork, clearNetworkValidation,
     simBoarding, setSimBoarding, simDestination, setSimDestination, simDirection, setSimDirection, simFare, setSimFare,
     today, salesFrom, setSalesFrom, salesTo, setSalesTo, salesPage, setSalesPage,
@@ -213,28 +224,15 @@ export default function AdminFeaturePages() {
 
   const [busSearch, setBusSearch] = useState("");
   const [lineSearch, setLineSearch] = useState("");
-  const [userSearch, setUserSearch] = useState("");
   const [deviceSearch, setDeviceSearch] = useState("");
   const [serviceSearch, setServiceSearch] = useState("");
   const [carrierSearch, setCarrierSearch] = useState("");
 
   const filteredBusRows = filterBySearch(busRows, busSearch, (bus) => `${bus.code} ${bus.nom}`);
   const filteredLineRows = filterBySearch(lineRows, lineSearch, (line) => `${line.nom} ${line.reperes.map((stop) => stop.nom).join(" ")}`);
-  const filteredUserRows = filterBySearch(userRows, userSearch, (account) => `${account.nom} ${account.login} ${account.role}`);
   const filteredDeviceRows = filterBySearch(deviceRows, deviceSearch, (device) => `${device.nom} ${device.prefixeTicket} ${device.receveur?.nom ?? ""}`);
   const filteredServiceRows = filterBySearch(serviceRows, serviceSearch, (service) => `${service.bus?.code ?? ""} ${service.bus?.nom ?? ""} ${service.ligne?.nom ?? ""} ${service.receveur?.nom ?? ""}`);
   const filteredCarrierRows = filterBySearch(carrierRows, carrierSearch, (carrier) => carrier.nom);
-
-  // Le serveur génère toujours le nouveau mot de passe (voir backend/src/routes/utilisateurs.js) :
-  // affiché une seule fois ici, jamais retrouvable ensuite.
-  async function resetPassword(account: Account) {
-    const result = await runAction(`/utilisateurs/${account.id}`, "PATCH", { reinitialiserMotDePasse: true }, "Mot de passe réinitialisé.") as
-      { utilisateur?: { motDePasseGenere?: string } } | undefined;
-    const password = result?.utilisateur?.motDePasseGenere;
-    if (password) {
-      requestInfo(`Nouveau mot de passe de ${account.nom} : ${password}\n\nNotez-le ou transmettez-le maintenant : il ne sera plus jamais affiché.`);
-    }
-  }
 
   // Même principe pour le compte principal (rôle TRANSPORTEUR) d'une organisation : voir
   // backend/src/routes/transporteurs.js, PATCH avec reinitialiserMotDePasse.
@@ -243,22 +241,29 @@ export default function AdminFeaturePages() {
       { comptePrincipal?: { motDePasseGenere?: string } } | undefined;
     const password = result?.comptePrincipal?.motDePasseGenere;
     if (password) {
-      requestInfo(`Nouveau mot de passe du compte principal de ${carrier.nom} : ${password}\n\nNotez-le ou transmettez-le maintenant : il ne sera plus jamais affiché.`);
+      requestInfo(`Nouveau mot de passe du compte principal de ${carrier.nom}.`, password);
     }
   }
 
-  if (page === "bus") return (
+  if (page === "bus") {
+    const busEditorOpen = showCreateBus || editingBus !== null;
+    const closeBusEditor = () => { setShowCreateBus(false); setEditingBus(null); clearForm(); };
+    return (
     <>
-      <PageHeading eyebrow="FLOTTE" title="Gestion des bus" description="Suivez les véhicules et définissez leur versement journalier attendu." />
-      <Panel>
-        <h2>{editingBus ? "Modifier le bus" : "Ajouter un bus"}</h2>
-        <form className="form-grid" onSubmit={onBusSubmit}>
-          <Field label="Code du bus" value={form.code ?? ""} onChange={(event) => setValue("code", event.target.value)} required />
-          <Field label="Nom / désignation" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
-          <Field label="Versement attendu / jour (GNF)" type="number" min="1" value={form.versementAttenduGnf ?? ""} onChange={(event) => setValue("versementAttenduGnf", event.target.value)} />
-          <div className="form-actions"><Button type="submit" disabled={loading}>{editingBus ? "Enregistrer" : "Créer le bus"}</Button>{editingBus && <Button variant="quiet" type="button" onClick={() => { setEditingBus(null); clearForm(); }}>Annuler</Button>}</div>
-        </form>
-      </Panel>
+      <PageHeading
+        eyebrow="FLOTTE" title="Gestion des bus" description="Suivez les véhicules et définissez leur versement journalier attendu."
+        action={!busEditorOpen && <Button onClick={() => setShowCreateBus(true)}>+ Ajouter un bus</Button>}
+      />
+      {busEditorOpen && (
+        <FormDialog title={editingBus ? "Modifier le bus" : "Ajouter un bus"} onClose={closeBusEditor}>
+          <form className="form-grid" onSubmit={onBusSubmit}>
+            <Field label="Code du bus" value={form.code ?? ""} onChange={(event) => setValue("code", event.target.value)} required />
+            <Field label="Nom / désignation" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
+            <Field label="Versement attendu / jour (GNF)" type="number" min="1" value={form.versementAttenduGnf ?? ""} onChange={(event) => setValue("versementAttenduGnf", event.target.value)} />
+            <div className="form-actions"><Button variant="quiet" type="button" onClick={closeBusEditor}>Annuler</Button><Button type="submit" disabled={loading}>{editingBus ? "Enregistrer" : "Créer le bus"}</Button></div>
+          </form>
+        </FormDialog>
+      )}
       <Panel className="filter-panel"><Field label="Rechercher" placeholder="Code ou nom du bus" value={busSearch} onChange={(event) => setBusSearch(event.target.value)} /></Panel>
       <Panel><PanelTitle title="Parc de bus" count={filteredBusRows.length} />
         {filteredBusRows.length === 0 ? <Empty>{busSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>BUS</th><th>VERSEMENT ATTENDU</th><th>STATUT</th><th /></tr></thead><tbody>
@@ -276,48 +281,58 @@ export default function AdminFeaturePages() {
         <Pagination page={salesPage} total={Number(data.total ?? 0)} pageSize={100} loading={loading} onChange={(next) => { setSalesPage(next); loadPageNumber(next); }} />
       </Panel>
     </>
-  );
+    );
+  }
 
-  if (page === "lignes") return (
+  if (page === "lignes") {
+    const lineEditorOpen = showCreateLine || editingLine !== null;
+    const closeLineEditor = () => { setShowCreateLine(false); setEditingLine(null); clearForm(); setStops(resetStops); clearNetworkValidation(); };
+    return (
     <>
-      <PageHeading eyebrow="RÉSEAU" title="Lignes & repères" description="Ordonnez les repères puis simulez un trajet avant d’enregistrer la ligne." />
-      <div className="two-column">
-        <Panel>
-          <h2>{editingLine ? "Modifier la ligne" : "Nouvelle ligne"}</h2>
-          <form className="form-stack" onSubmit={onLineSubmit}>
-            <Field label="Nom de la ligne" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
-            <div className="stops-heading"><span>REPÈRES ORDONNÉS</span><button type="button" className="text-button" onClick={() => setStops((current) => [...current, { nom: "", position: current.length ? Number(current[current.length - 1].position) + 1 : 0 }])}>+ Ajouter un repère</button></div>
-            <div className="stop-editor">{stops.map((stop, index) => <div className="stop-row" key={`${index}-${stop.id ?? "new"}`}>
-              <span className="stop-index">{String(index + 1).padStart(2, "0")}</span>
-              <input aria-label={`Nom du repère ${index + 1}`} placeholder="Nom du repère" value={stop.nom} onChange={(event) => setStops((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, nom: event.target.value } : item))} />
-              <input aria-label={`Position du repère ${index + 1}`} type="number" step="1" value={stop.position} onChange={(event) => setStops((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, position: event.target.value } : item))} />
-              <button className="remove-stop" type="button" aria-label={`Retirer le repère ${index + 1}`} onClick={() => setStops((current) => current.length > 2 ? current.filter((_, itemIndex) => itemIndex !== index) : current)}>×</button>
-            </div>)}</div>
-            <p className="muted" role="status">{networkValidated ? "Réseau validé. Vous pouvez enregistrer la ligne." : "Validez le réseau après chaque modification avant d’enregistrer."}</p>
-            <div className="form-actions">
-              <Button variant="quiet" type="button" onClick={validateNetwork} disabled={loading}>Valider le réseau</Button>
-              <Button type="submit" disabled={loading || !networkValidated}>{editingLine ? "Enregistrer la ligne" : "Créer la ligne"}</Button>
-              {editingLine && <Button variant="quiet" type="button" onClick={() => { setEditingLine(null); clearForm(); setStops(resetStops); clearNetworkValidation(); }}>Annuler</Button>}
+      <PageHeading
+        eyebrow="RÉSEAU" title="Lignes & repères" description="Ordonnez les repères puis simulez un trajet avant d’enregistrer la ligne."
+        action={!lineEditorOpen && <Button onClick={() => setShowCreateLine(true)}>+ Nouvelle ligne</Button>}
+      />
+      {lineEditorOpen && (
+        <FormDialog title={editingLine ? "Modifier la ligne" : "Nouvelle ligne"} onClose={closeLineEditor} wide>
+        <div className="two-column">
+          <Panel>
+            <form className="form-stack" onSubmit={onLineSubmit}>
+              <Field label="Nom de la ligne" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
+              <div className="stops-heading"><span>REPÈRES ORDONNÉS</span><button type="button" className="text-button" onClick={() => setStops((current) => [...current, { nom: "", position: current.length ? Number(current[current.length - 1].position) + 1 : 0 }])}>+ Ajouter un repère</button></div>
+              <div className="stop-editor">{stops.map((stop, index) => <div className="stop-row" key={`${index}-${stop.id ?? "new"}`}>
+                <span className="stop-index">{String(index + 1).padStart(2, "0")}</span>
+                <input aria-label={`Nom du repère ${index + 1}`} placeholder="Nom du repère" value={stop.nom} onChange={(event) => setStops((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, nom: event.target.value } : item))} />
+                <input aria-label={`Position du repère ${index + 1}`} type="number" step="1" value={stop.position} onChange={(event) => setStops((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, position: event.target.value } : item))} />
+                <button className="remove-stop" type="button" aria-label={`Retirer le repère ${index + 1}`} onClick={() => setStops((current) => current.length > 2 ? current.filter((_, itemIndex) => itemIndex !== index) : current)}>×</button>
+              </div>)}</div>
+              <p className="muted" role="status">{networkValidated ? "Réseau validé. Vous pouvez enregistrer la ligne." : "Validez le réseau après chaque modification avant d’enregistrer."}</p>
+              <div className="form-actions">
+                <Button variant="quiet" type="button" onClick={validateNetwork} disabled={loading}>Valider le réseau</Button>
+                <Button type="submit" disabled={loading || !networkValidated}>{editingLine ? "Enregistrer la ligne" : "Créer la ligne"}</Button>
+                <Button variant="quiet" type="button" onClick={closeLineEditor}>Annuler</Button>
+              </div>
+            </form>
+          </Panel>
+          <Panel className="simulator-panel">
+            <div className="simulator-icon"><SwapIcon size={18} /></div><p className="eyebrow">OUTIL DE CONTRÔLE</p><h2>Simulateur de prix</h2>
+            <p className="muted">Le montant est calculé par le module tarifaire partagé avec le backend.</p>
+            <div className="form-stack">
+              <SelectField label="Sens" value={simDirection} onChange={(event) => setSimDirection(event.target.value as "ALLER" | "RETOUR")}><option value="ALLER">Aller</option><option value="RETOUR">Retour</option></SelectField>
+              <SelectField label="Montée" value={simBoarding} onChange={(event) => setSimBoarding(event.target.value)}><option value="">Choisir un repère</option>{stops.map((stop, index) => <option key={index} value={stop.id ?? `editor-${index}`}>{stop.nom || `Repère ${index + 1}`}</option>)}</SelectField>
+              <SelectField label="Destination" value={simDestination} onChange={(event) => setSimDestination(event.target.value)}><option value="">Choisir un repère</option>{stops.map((stop, index) => <option key={index} value={stop.id ?? `editor-${index}`}>{stop.nom || `Repère ${index + 1}`}</option>)}</SelectField>
+              <Field label="Tarif par tronçon (GNF)" type="number" min="1" value={simFare} onChange={(event) => setSimFare(event.target.value)} />
+              <div className="simulator-result">{(() => {
+                const { result, error } = getSimulationResult(stops, simBoarding, simDestination, simDirection, Number(simFare));
+                return result
+                  ? <><span>{result.segments} tronçon{result.segments > 1 ? "s" : ""}</span><strong>{formatGnf(result.amountGnf)}</strong></>
+                  : <span className="muted">{error}</span>;
+              })()}</div>
             </div>
-          </form>
-        </Panel>
-        <Panel className="simulator-panel">
-          <div className="simulator-icon"><SwapIcon size={18} /></div><p className="eyebrow">OUTIL DE CONTRÔLE</p><h2>Simulateur de prix</h2>
-          <p className="muted">Le montant est calculé par le module tarifaire partagé avec le backend.</p>
-          <div className="form-stack">
-            <SelectField label="Sens" value={simDirection} onChange={(event) => setSimDirection(event.target.value as "ALLER" | "RETOUR")}><option value="ALLER">Aller</option><option value="RETOUR">Retour</option></SelectField>
-            <SelectField label="Montée" value={simBoarding} onChange={(event) => setSimBoarding(event.target.value)}><option value="">Choisir un repère</option>{stops.map((stop, index) => <option key={index} value={stop.id ?? `editor-${index}`}>{stop.nom || `Repère ${index + 1}`}</option>)}</SelectField>
-            <SelectField label="Destination" value={simDestination} onChange={(event) => setSimDestination(event.target.value)}><option value="">Choisir un repère</option>{stops.map((stop, index) => <option key={index} value={stop.id ?? `editor-${index}`}>{stop.nom || `Repère ${index + 1}`}</option>)}</SelectField>
-            <Field label="Tarif par tronçon (GNF)" type="number" min="1" value={simFare} onChange={(event) => setSimFare(event.target.value)} />
-            <div className="simulator-result">{(() => {
-              const { result, error } = getSimulationResult(stops, simBoarding, simDestination, simDirection, Number(simFare));
-              return result
-                ? <><span>{result.segments} tronçon{result.segments > 1 ? "s" : ""}</span><strong>{formatGnf(result.amountGnf)}</strong></>
-                : <span className="muted">{error}</span>;
-            })()}</div>
-          </div>
-        </Panel>
-      </div>
+          </Panel>
+        </div>
+        </FormDialog>
+      )}
       <Panel className="filter-panel"><Field label="Rechercher" placeholder="Nom de ligne ou repère" value={lineSearch} onChange={(event) => setLineSearch(event.target.value)} /></Panel>
       <Panel><PanelTitle title="Lignes configurées" count={filteredLineRows.length} />
         {filteredLineRows.length === 0 ? <Empty>{lineSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>LIGNE</th><th>REPÈRES</th><th>STATUT</th><th /></tr></thead><tbody>{filteredLineRows.map((line) => <tr key={line.id}>
@@ -330,74 +345,53 @@ export default function AdminFeaturePages() {
         </tr>)}</tbody></Table>}
         <Pagination page={salesPage} total={Number(data.total ?? 0)} pageSize={100} loading={loading} onChange={(next) => { setSalesPage(next); loadPageNumber(next); }} />
       </Panel>
-      {role === "TRANSPORTEUR" && (
-        <>
-          <PageHeading eyebrow="TARIFICATION" title="Tarif par tronçon" description="Chaque changement prend effet à la date choisie et conserve l’historique." />
-          <Panel className="tariff-current"><span className="eyebrow">TARIF EN VIGUEUR</span><strong>{tariffRows.find((tariff) => new Date(tariff.dateEffet) <= new Date()) ? formatGnf(tariffRows.find((tariff) => new Date(tariff.dateEffet) <= new Date())!.montantGnf) : formatGnf(2000)}</strong><span className="muted">par tronçon</span></Panel>
-          <Panel><h2>Programmer un nouveau tarif</h2><form className="form-grid" onSubmit={onTariffSubmit}>
+    </>
+    );
+  }
+
+  // Sa propre page, au même niveau que "Tickets vendus" dans la sidebar (pas une sous-section de
+  // "Lignes") : réservée au transporteur, comme avant (voir shared/admin-utils.js).
+  if (page === "tarifs") return (
+    <>
+      <PageHeading
+        eyebrow="TARIFICATION" title="Tarifs" description="Chaque changement prend effet à la date choisie et conserve l’historique."
+        action={!showTariffForm && <Button onClick={() => setShowTariffForm(true)}>+ Programmer un tarif</Button>}
+      />
+      <Panel className="tariff-current"><span className="eyebrow">TARIF EN VIGUEUR</span><strong>{tariffRows.find((tariff) => new Date(tariff.dateEffet) <= new Date()) ? formatGnf(tariffRows.find((tariff) => new Date(tariff.dateEffet) <= new Date())!.montantGnf) : formatGnf(2000)}</strong><span className="muted">par tronçon</span></Panel>
+      {showTariffForm && (
+        <FormDialog title="Programmer un nouveau tarif" onClose={() => { setShowTariffForm(false); clearForm(); }}>
+          <form className="form-grid" onSubmit={onTariffSubmit}>
             <Field label="Montant par tronçon (GNF)" type="number" min="1" value={form.montantGnf ?? ""} onChange={(event) => setValue("montantGnf", event.target.value)} required />
             <Field label="Date d’effet" type="datetime-local" value={form.dateEffet ?? `${today}T00:00`} onChange={(event) => setValue("dateEffet", event.target.value)} required />
-            <div className="form-actions"><Button type="submit" disabled={loading}>Confirmer le nouveau tarif</Button></div>
-          </form></Panel>
-          <Panel><PanelTitle title="Historique des tarifs" count={tariffRows.length} />
-            {tariffRows.length === 0 ? <Empty>Le tarif par défaut est de 2 000 GNF par tronçon.</Empty> : <Table><thead><tr><th>MONTANT</th><th>DATE D’EFFET</th><th>ENREGISTRÉ LE</th></tr></thead><tbody>{tariffRows.map((tariff) => <tr key={tariff.id}><td><strong>{formatGnf(tariff.montantGnf)}</strong></td><td>{formatDate(tariff.dateEffet)}</td><td>{formatDate(tariff.createdAt)}</td></tr>)}</tbody></Table>}
-          </Panel>
-        </>
+            <div className="form-actions"><Button variant="quiet" type="button" onClick={() => { setShowTariffForm(false); clearForm(); }}>Annuler</Button><Button type="submit" disabled={loading}>Confirmer le nouveau tarif</Button></div>
+          </form>
+        </FormDialog>
       )}
-    </>
-  );
-
-  if (page === "utilisateurs") return (
-    <>
-      <PageHeading eyebrow="ÉQUIPE" title="Utilisateurs" description="Créez des comptes, gérez leur accès et réinitialisez leurs mots de passe." />
-      <Panel><h2>Ajouter un utilisateur</h2><form className="form-grid" onSubmit={onUserSubmit}>
-        <Field label="Nom complet" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
-        <Field label="Identifiant" value={form.login ?? ""} onChange={(event) => setValue("login", event.target.value)} required />
-        <Field label="Téléphone (facultatif)" value={form.telephone ?? ""} onChange={(event) => setValue("telephone", event.target.value)} />
-        <SelectField label="Rôle" value={form.role ?? "RECEVEUR"} onChange={(event) => setValue("role", event.target.value)}><option value="RECEVEUR">Receveur</option>{role === "TRANSPORTEUR" && <><option value="GESTIONNAIRE">Gestionnaire</option><option value="CONTROLEUR">Contrôleur</option></>}</SelectField>
-        {(form.role ?? "RECEVEUR") === "RECEVEUR" && (
-          <SelectField label="Bus attribué (facultatif)" value={form.busId ?? ""} onChange={(event) => setValue("busId", event.target.value)}>
-            <option value="">Non attribué</option>
-            {((data.availableBuses ?? []) as Bus[]).filter((bus) => bus.actif).map((bus) => <option key={bus.id} value={bus.id}>{bus.code} · {bus.nom}</option>)}
-          </SelectField>
-        )}
-        <p className="muted">Le mot de passe est généré automatiquement et affiché une seule fois à la création.</p>
-        <div className="form-actions"><Button type="submit" disabled={loading}>Créer le compte</Button></div>
-      </form></Panel>
-      <Panel className="filter-panel"><Field label="Rechercher" placeholder="Nom, identifiant ou rôle" value={userSearch} onChange={(event) => setUserSearch(event.target.value)} /></Panel>
-      <Panel><PanelTitle title="Comptes" count={filteredUserRows.length} />
-        {filteredUserRows.length === 0 ? <Empty>{userSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>UTILISATEUR</th><th>RÔLE</th><th>BUS</th><th>STATUT</th><th /></tr></thead><tbody>{filteredUserRows.map((account) => <tr key={account.id}>
-          <td><strong>{account.nom}</strong><small className="table-sub">{account.login}</small></td><td>{account.role}</td>
-          <td>{account.role === "RECEVEUR" ? (
-            <select
-              aria-label={`Bus attribué à ${account.nom}`}
-              value={account.busId ?? ""}
-              onChange={(event) => void runAction(`/utilisateurs/${account.id}`, "PATCH", { busId: event.target.value || null }, event.target.value ? "Bus attribué." : "Bus retiré.")}
-            >
-              <option value="">Non attribué</option>
-              {((data.availableBuses ?? []) as Bus[]).filter((bus) => bus.actif).map((bus) => <option key={bus.id} value={bus.id}>{bus.code} · {bus.nom}</option>)}
-            </select>
-          ) : "—"}</td>
-          <td><Status active={account.actif} /></td>
-          <td className="row-actions">
-            <Button variant="quiet" onClick={() => requestConfirm(`Confirmer la ${account.actif ? "désactivation" : "réactivation"} de ${account.nom} ?`, () => void runAction(`/utilisateurs/${account.id}`, "PATCH", { actif: !account.actif }, account.actif ? "Compte désactivé." : "Compte réactivé."))}>{account.actif ? "Désactiver" : "Réactiver"}</Button>
-            <Button variant="quiet" onClick={() => requestConfirm(`Réinitialiser le mot de passe de ${account.nom} ? Un nouveau mot de passe sera généré.`, () => void resetPassword(account))}>Réinitialiser le mot de passe</Button>
-          </td>
-        </tr>)}</tbody></Table>}
-        <Pagination page={salesPage} total={Number(data.total ?? 0)} pageSize={100} loading={loading} onChange={(next) => { setSalesPage(next); loadPageNumber(next); }} />
+      <Panel><PanelTitle title="Historique des tarifs" count={tariffRows.length} />
+        {tariffRows.length === 0 ? <Empty>Le tarif par défaut est de 2 000 GNF par tronçon.</Empty> : <Table><thead><tr><th>MONTANT</th><th>DATE D’EFFET</th><th>ENREGISTRÉ LE</th></tr></thead><tbody>{tariffRows.map((tariff) => <tr key={tariff.id}><td><strong>{formatGnf(tariff.montantGnf)}</strong></td><td>{formatDate(tariff.dateEffet)}</td><td>{formatDate(tariff.createdAt)}</td></tr>)}</tbody></Table>}
       </Panel>
     </>
   );
 
-  if (page === "appareils") return (
+  if (page === "appareils") {
+    const deviceEditorOpen = showCreateDevice || editingDevice !== null;
+    const closeDeviceEditor = () => { setShowCreateDevice(false); setEditingDevice(null); clearForm(); };
+    return (
     <>
-      <PageHeading eyebrow="ÉQUIPEMENT" title="Appareils" description="Attribuez un préfixe de ticket unique à chaque appareil de vente." />
-      <Panel><h2>{editingDevice ? "Modifier l’appareil" : "Enregistrer un appareil"}</h2><form className="form-grid" onSubmit={onDeviceSubmit}>
-        <Field label="Nom de l’appareil" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
-        {!editingDevice && <Field label="Préfixe de ticket (A–Z, 0–9, tiret)" maxLength={12} value={form.prefixeTicket ?? ""} onChange={(event) => setValue("prefixeTicket", event.target.value.toUpperCase())} required />}
-        <SelectField label="Receveur attribué (facultatif)" value={form.receveurId ?? ""} onChange={(event) => setValue("receveurId", event.target.value)}><option value="">Non attribué</option>{((data.receivers ?? []) as Account[]).map((receiver) => <option key={receiver.id} value={receiver.id}>{receiver.nom}</option>)}</SelectField>
-        <div className="form-actions"><Button type="submit" disabled={loading}>{editingDevice ? "Enregistrer" : "Ajouter l’appareil"}</Button>{editingDevice && <Button variant="quiet" type="button" onClick={() => { setEditingDevice(null); clearForm(); }}>Annuler</Button>}</div>
-      </form></Panel>
+      <PageHeading
+        eyebrow="ÉQUIPEMENT" title="Appareils" description="Attribuez un préfixe de ticket unique à chaque appareil de vente."
+        action={!deviceEditorOpen && <Button onClick={() => setShowCreateDevice(true)}>+ Ajouter un appareil</Button>}
+      />
+      {deviceEditorOpen && (
+        <FormDialog title={editingDevice ? "Modifier l’appareil" : "Enregistrer un appareil"} onClose={closeDeviceEditor}>
+          <form className="form-grid" onSubmit={onDeviceSubmit}>
+            <Field label="Nom de l’appareil" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
+            {!editingDevice && <Field label="Préfixe de ticket (A–Z, 0–9, tiret)" maxLength={12} value={form.prefixeTicket ?? ""} onChange={(event) => setValue("prefixeTicket", event.target.value.toUpperCase())} required />}
+            <SelectField label="Receveur attribué (facultatif)" value={form.receveurId ?? ""} onChange={(event) => setValue("receveurId", event.target.value)}><option value="">Non attribué</option>{((data.receivers ?? []) as Account[]).map((receiver) => <option key={receiver.id} value={receiver.id}>{receiver.nom}</option>)}</SelectField>
+            <div className="form-actions"><Button variant="quiet" type="button" onClick={closeDeviceEditor}>Annuler</Button><Button type="submit" disabled={loading}>{editingDevice ? "Enregistrer" : "Ajouter l’appareil"}</Button></div>
+          </form>
+        </FormDialog>
+      )}
       <Panel className="filter-panel"><Field label="Rechercher" placeholder="Nom, préfixe ou receveur" value={deviceSearch} onChange={(event) => setDeviceSearch(event.target.value)} /></Panel>
       <Panel><PanelTitle title="Appareils attribués" count={filteredDeviceRows.length} />
         {filteredDeviceRows.length === 0 ? <Empty>{deviceSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>APPAREIL</th><th>PRÉFIXE</th><th>RECEVEUR</th><th>STATUT</th><th /></tr></thead><tbody>{filteredDeviceRows.map((device) => <tr key={device.id}>
@@ -407,19 +401,30 @@ export default function AdminFeaturePages() {
         <Pagination page={salesPage} total={Number(data.total ?? 0)} pageSize={100} loading={loading} onChange={(next) => { setSalesPage(next); loadPageNumber(next); }} />
       </Panel>
     </>
-  );
+    );
+  }
 
-  if (page === "services") return (
+  if (page === "services") {
+    const serviceEditorOpen = showCreateService;
+    const closeServiceEditor = () => { setShowCreateService(false); clearForm(); };
+    return (
     <>
-      <PageHeading eyebrow="EXPLOITATION" title="Services" description="Affectez un bus, une ligne, un receveur et le sens de circulation." />
-      <Panel><h2>Ouvrir un service</h2><form className="form-grid" onSubmit={onServiceSubmit}>
-        <SelectField label="Bus" value={form.busId ?? ""} onChange={(event) => setValue("busId", event.target.value)} required><option value="">Choisir un bus</option>{((data.availableBuses ?? []) as Bus[]).filter((bus) => bus.actif).map((bus) => <option key={bus.id} value={bus.id}>{bus.code} · {bus.nom}</option>)}</SelectField>
-        <SelectField label="Ligne" value={form.ligneId ?? ""} onChange={(event) => setValue("ligneId", event.target.value)} required><option value="">Choisir une ligne</option>{((data.availableLines ?? []) as Line[]).filter((line) => line.actif).map((line) => <option key={line.id} value={line.id}>{line.nom}</option>)}</SelectField>
-        <SelectField label="Receveur" value={form.receveurId ?? ""} onChange={(event) => setValue("receveurId", event.target.value)} required><option value="">Choisir un receveur</option>{((data.availableUsers ?? []) as Account[]).filter((account) => account.role === "RECEVEUR" && account.actif).map((receiver) => <option key={receiver.id} value={receiver.id}>{receiver.nom}</option>)}</SelectField>
-        <SelectField label="Sens" value={form.sens ?? "ALLER"} onChange={(event) => setValue("sens", event.target.value)}><option value="ALLER">Aller</option><option value="RETOUR">Retour</option></SelectField>
-        {role === "TRANSPORTEUR" && <SelectField label="Appareil (facultatif)" value={form.appareilId ?? ""} onChange={(event) => setValue("appareilId", event.target.value)}><option value="">Sans appareil attribué</option>{((data.availableDevices ?? []) as Device[]).filter((device) => device.actif).map((device) => <option key={device.id} value={device.id}>{device.nom} · {device.prefixeTicket}</option>)}</SelectField>}
-        <div className="form-actions"><Button type="submit" disabled={loading}>Ouvrir le service</Button></div>
-      </form></Panel>
+      <PageHeading
+        eyebrow="EXPLOITATION" title="Services" description="Affectez un bus, une ligne, un receveur et le sens de circulation."
+        action={!serviceEditorOpen && <Button onClick={() => setShowCreateService(true)}>+ Ouvrir un service</Button>}
+      />
+      {serviceEditorOpen && (
+        <FormDialog title="Ouvrir un service" onClose={closeServiceEditor}>
+          <form className="form-grid" onSubmit={onServiceSubmit}>
+            <SelectField label="Bus" value={form.busId ?? ""} onChange={(event) => setValue("busId", event.target.value)} required><option value="">Choisir un bus</option>{((data.availableBuses ?? []) as Bus[]).filter((bus) => bus.actif).map((bus) => <option key={bus.id} value={bus.id}>{bus.code} · {bus.nom}</option>)}</SelectField>
+            <SelectField label="Ligne" value={form.ligneId ?? ""} onChange={(event) => setValue("ligneId", event.target.value)} required><option value="">Choisir une ligne</option>{((data.availableLines ?? []) as Line[]).filter((line) => line.actif).map((line) => <option key={line.id} value={line.id}>{line.nom}</option>)}</SelectField>
+            <SelectField label="Receveur" value={form.receveurId ?? ""} onChange={(event) => setValue("receveurId", event.target.value)} required><option value="">Choisir un receveur</option>{((data.availableUsers ?? []) as Account[]).filter((account) => account.role === "RECEVEUR" && account.actif).map((receiver) => <option key={receiver.id} value={receiver.id}>{receiver.nom}</option>)}</SelectField>
+            <SelectField label="Sens" value={form.sens ?? "ALLER"} onChange={(event) => setValue("sens", event.target.value)}><option value="ALLER">Aller</option><option value="RETOUR">Retour</option></SelectField>
+            {role === "TRANSPORTEUR" && <SelectField label="Appareil (facultatif)" value={form.appareilId ?? ""} onChange={(event) => setValue("appareilId", event.target.value)}><option value="">Sans appareil attribué</option>{((data.availableDevices ?? []) as Device[]).filter((device) => device.actif).map((device) => <option key={device.id} value={device.id}>{device.nom} · {device.prefixeTicket}</option>)}</SelectField>}
+            <div className="form-actions"><Button variant="quiet" type="button" onClick={closeServiceEditor}>Annuler</Button><Button type="submit" disabled={loading}>Ouvrir le service</Button></div>
+          </form>
+        </FormDialog>
+      )}
       <Panel className="filter-panel"><Field label="Rechercher" placeholder="Bus, ligne ou receveur" value={serviceSearch} onChange={(event) => setServiceSearch(event.target.value)} /></Panel>
       <Panel><PanelTitle title="Services enregistrés" count={filteredServiceRows.length} />
         {filteredServiceRows.length === 0 ? <Empty>{serviceSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>OUVERTURE</th><th>BUS / LIGNE</th><th>RECEVEUR</th><th>SENS</th><th>STATUT</th><th /></tr></thead><tbody>{filteredServiceRows.map((service) => <tr key={service.id}>
@@ -428,11 +433,12 @@ export default function AdminFeaturePages() {
         </tr>)}</tbody></Table>}
       </Panel>
     </>
-  );
+    );
+  }
 
   if (page === "ventes") return (
     <>
-      <PageHeading eyebrow="ACTIVITÉ" title="Ventes & annulations" description="Consultez les tickets émis. Une annulation conserve le ticket et requiert un motif." />
+      <PageHeading eyebrow="ACTIVITÉ" title="Tickets vendus" description="Consultez les tickets émis. Une annulation conserve le ticket et requiert un motif." />
       <Panel className="filter-panel sales-filters">
         <Field label="Du" type="date" value={salesFrom} onChange={(event) => setSalesFrom(event.target.value)} />
         <Field label="Au" type="date" value={salesTo} onChange={(event) => setSalesTo(event.target.value)} />
@@ -560,20 +566,22 @@ export default function AdminFeaturePages() {
           action={!editorOpen && <Button onClick={() => setShowCreateCarrier(true)}>+ Nouveau transporteur</Button>}
         />
         {editorOpen && (
-          <Panel><h2>{editingCarrier ? "Modifier le transporteur" : "Nouveau transporteur"}</h2><form className="form-grid" onSubmit={onCarrierSubmit}>
-            <Field label="Nom du transporteur" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
-            {!editingCarrier && (
-              <>
-                <Field label="Nom du compte principal" value={form.nomPrincipal ?? ""} onChange={(event) => setValue("nomPrincipal", event.target.value)} required />
-                <Field label="Identifiant principal" value={form.loginPrincipal ?? ""} onChange={(event) => setValue("loginPrincipal", event.target.value)} required />
-                <p className="muted">Le mot de passe est généré automatiquement et affiché une seule fois à la création.</p>
-              </>
-            )}
-            <div className="form-actions">
-              <Button type="submit" disabled={loading}>{editingCarrier ? "Enregistrer" : "Créer le transporteur"}</Button>
-              <Button variant="quiet" type="button" onClick={() => { setShowCreateCarrier(false); setEditingCarrier(null); clearForm(); }}>Annuler</Button>
-            </div>
-          </form></Panel>
+          <FormDialog title={editingCarrier ? "Modifier le transporteur" : "Nouveau transporteur"} onClose={() => { setShowCreateCarrier(false); setEditingCarrier(null); clearForm(); }}>
+            <form className="form-grid" onSubmit={onCarrierSubmit}>
+              <Field label="Nom du transporteur" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
+              {!editingCarrier && (
+                <>
+                  <Field label="Nom du compte principal" value={form.nomPrincipal ?? ""} onChange={(event) => setValue("nomPrincipal", event.target.value)} required />
+                  <Field label="Identifiant principal" value={form.loginPrincipal ?? ""} onChange={(event) => setValue("loginPrincipal", event.target.value)} required />
+                  <p className="muted">Le mot de passe est généré automatiquement et affiché une seule fois à la création.</p>
+                </>
+              )}
+              <div className="form-actions">
+                <Button variant="quiet" type="button" onClick={() => { setShowCreateCarrier(false); setEditingCarrier(null); clearForm(); }}>Annuler</Button>
+                <Button type="submit" disabled={loading}>{editingCarrier ? "Enregistrer" : "Créer le transporteur"}</Button>
+              </div>
+            </form>
+          </FormDialog>
         )}
         <Panel className="filter-panel"><Field label="Rechercher" placeholder="Nom du transporteur" value={carrierSearch} onChange={(event) => setCarrierSearch(event.target.value)} /></Panel>
         <Panel><PanelTitle title="Transporteurs" count={filteredCarrierRows.length} />

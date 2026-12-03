@@ -275,6 +275,9 @@ test("/transporteurs/stats : agrégat multi-tenant réservé à la plateforme", 
   } finally {
     await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
     await prisma.$transaction([
+      // La connexion du receveur ci-dessus écrit désormais un événement CONNEXION (voir routes/auth.js) :
+      // à nettoyer avant de supprimer le transporteur, qui le référence en RESTRICT.
+      prisma.journalAudit.deleteMany({ where: { transporteurId: { in: [carrierA.id, carrierB.id] } } }),
       prisma.annulation.deleteMany({ where: { transporteurId: carrierA.id } }),
       prisma.vente.deleteMany({ where: { transporteurId: { in: [carrierA.id, carrierB.id] } } }),
       prisma.service.deleteMany({ where: { transporteurId: carrierA.id } }),

@@ -48,7 +48,7 @@ test("affiche les tickets vendus et les recettes nettes à partir du rapport", (
         loading={false}
       />,
     );
-    assert.ok(screen.getByText("Tableau de bord"));
+    assert.ok(screen.getByText("Analyse de période"));
     assert.ok(screen.getAllByText("42").length > 0);
     assert.ok(screen.getAllByText(/84\s?000\s?GNF/).length > 0);
   } finally {

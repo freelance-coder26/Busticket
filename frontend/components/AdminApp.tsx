@@ -1,16 +1,44 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { clearSession, getSession } from "../services/api.js";
-import { formatDate, formatGnf, navForRole, pagesForRole, translateApiError, validateStops } from "../../shared/admin-utils.js";
+import { formatDate, formatGnf, navForRole, ongletsEquipePourRole, pagesForRole, translateApiError, validateStops } from "../../shared/admin-utils.js";
 import { getRapportDetail, getSaleDetail, loadAdminPage, logout as logoutApi, runAdminAction } from "../features/admin/admin.api";
 import AdminFeaturePages from "../features/admin/AdminFeaturePages";
 import Navbar from "./Navbar";
 import { AdminProvider } from "../features/admin/admin-context";
 import Dashboard from "../features/admin/dashboard/Dashboard";
-import { Button, ConfirmDialog, InfoDialog, LogoutIcon, PromptDialog, type ConfirmRequest, type InfoRequest, type PromptRequest } from "../features/admin/admin-ui";
+import DashboardTransporteur from "../features/admin/dashboard/DashboardTransporteur";
+import EquipeEcran from "../features/admin/equipe/EquipeEcran";
+import {
+  AuditIcon, BusIcon, Button, ClockIcon, ConfirmDialog, DashboardIcon, DeviceIcon, InfoDialog, MoreIcon,
+  PromptDialog, ReportIcon, RouteIcon, SwapIcon, TeamIcon, TicketIcon, TopbarSlotContext, WalletIcon,
+  type ConfirmRequest, type InfoRequest, type PromptRequest,
+} from "../features/admin/admin-ui";
 import type { AdminSectionData, Bus, Carrier, Data, Device, Line, RapportJournalierDetail, Report, SaleDetail, Service, Session, Stop } from "../features/admin/types";
+
+// Icône par page de la sidebar et de la barre d'onglets mobile (section 6 du cahier des charges
+// Équipe/Dashboard) : un point d'extension unique plutôt qu'un switch dupliqué à deux endroits.
+const PAGE_ICONS: Record<string, (props: { size?: number }) => React.ReactElement> = {
+  dashboard: DashboardIcon,
+  bus: BusIcon,
+  equipe: TeamIcon,
+  lignes: RouteIcon,
+  ventes: TicketIcon,
+  tarifs: WalletIcon,
+  analyse: ClockIcon,
+  journees: ReportIcon,
+  audit: AuditIcon,
+  appareils: DeviceIcon,
+  services: SwapIcon,
+};
+// Barre d'onglets mobile (5 entrées fixes, section 4) : Accueil/Bus/Équipe/Tickets vendus restent
+// visibles, le reste (Lignes, Analyse, Rapports journaliers, Journal d'audit, Appareils) va sous « Plus ».
+const ONGLETS_MOBILE_PRINCIPAUX = ["dashboard", "bus", "equipe", "ventes"];
+// Libellés courts pour la barre mobile (la place y est comptée) ; les autres pages gardent leur libellé
+// de sidebar tel quel.
+const MOBILE_LABELS: Record<string, string> = { dashboard: "Accueil", ventes: "Tickets" };
 
 const today = new Date().toISOString().slice(0, 10);
 const emptyStops: Stop[] = [
@@ -50,9 +78,15 @@ function CloseIcon({ size = 18 }: { size?: number }) {
 
 export default function AdminApp() {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [session, setCurrentSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [selectedPage, setSelectedPage] = useState("");
+  // Onglet courant de la page Équipe (section 4) : porté dans l'URL (?page=equipe&onglet=…) pour que
+  // /equipe/chauffeurs et /equipe/receveurs restent des liens directs, rechargeables et partageables,
+  // même si cette appli reste une page unique (pas de route Next par onglet).
+  const [equipeOnglet, setEquipeOnglet] = useState("receveurs");
   const [data, setData] = useState<Data>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -62,6 +96,13 @@ export default function AdminApp() {
   const [editingLine, setEditingLine] = useState<Line | null>(null);
   const [editingDevice, setEditingDevice] = useState<Device | null>(null);
   const [showCreateCarrier, setShowCreateCarrier] = useState(false);
+  // Même principe que showCreateCarrier (Transporteurs, déjà en place) : le formulaire d'ajout reste
+  // masqué tant qu'on n'a pas appuyé sur le bouton de la barre supérieure, cohérent avec Équipe.
+  const [showCreateBus, setShowCreateBus] = useState(false);
+  const [showCreateLine, setShowCreateLine] = useState(false);
+  const [showCreateDevice, setShowCreateDevice] = useState(false);
+  const [showCreateService, setShowCreateService] = useState(false);
+  const [showTariffForm, setShowTariffForm] = useState(false);
   const [editingCarrier, setEditingCarrier] = useState<Carrier | null>(null);
   const [stops, setStops] = useState<Stop[]>(emptyStops);
   const [validatedNetworkSnapshot, setValidatedNetworkSnapshot] = useState<string | null>(null);
@@ -70,6 +111,13 @@ export default function AdminApp() {
   const [simDirection, setSimDirection] = useState<"ALLER" | "RETOUR">("ALLER");
   const [simFare, setSimFare] = useState("2000");
   const [menuOpen, setMenuOpen] = useState(false);
+  // Feuille "Plus" de la barre d'onglets mobile (section 4) : regroupe les pages qui n'ont pas de place
+  // parmi les 5 onglets fixes (Lignes, Analyse, Rapports journaliers, Journal d'audit, Appareils…).
+  const [plusOpen, setPlusOpen] = useState(false);
+  // Conteneur DOM dans la topbar où le tableau de bord porte sa salutation via un portail React (voir
+  // plus bas) : stocké en état (pas en useRef) pour que son changement déclenche un nouveau rendu une
+  // fois le nœud monté, condition nécessaire à createPortal.
+  const [topbarSlot, setTopbarSlot] = useState<HTMLDivElement | null>(null);
   const [salesFrom, setSalesFrom] = useState(today);
   const [salesTo, setSalesTo] = useState(today);
   const [salesPage, setSalesPage] = useState(1);
@@ -89,13 +137,23 @@ export default function AdminApp() {
   function requestPrompt(message: string, onSubmit: (value: string) => void, inputType?: "text" | "password") {
     setPromptRequest({ message, onSubmit, inputType });
   }
-  function requestInfo(message: string) {
-    setInfoRequest({ message });
+  function requestInfo(message: string, password?: string) {
+    setInfoRequest({ message, password });
   }
 
   const pages = useMemo(() => pagesForRole(session?.utilisateur.role ?? ""), [session]);
   const nav = useMemo(() => navForRole(session?.utilisateur.role ?? "") as NavEntry[], [session]);
   const user = session?.utilisateur;
+  // Barre d'onglets mobile (section 4) : jusqu'à 4 onglets fixes parmi ceux auxquels le rôle a droit,
+  // plus "Plus" pour le reste (Lignes, Analyse, Rapports journaliers, Journal d'audit, Appareils…).
+  const mobileTabs = useMemo(
+    () => ONGLETS_MOBILE_PRINCIPAUX.map((id) => pages.find((page) => page.id === id)).filter((page) => page !== undefined),
+    [pages],
+  );
+  const overflowPages = useMemo(
+    () => pages.filter((page) => !ONGLETS_MOBILE_PRINCIPAUX.includes(page.id)),
+    [pages],
+  );
   const networkSnapshot = JSON.stringify({
     nom: form.nom ?? "",
     stops: stops.map(({ nom, position }) => ({ nom, position })),
@@ -149,8 +207,29 @@ export default function AdminApp() {
           return;
         } else if (saved) {
           setCurrentSession(saved);
-          const firstPage = pagesForRole(saved.utilisateur.role)[0]?.id ?? "";
-          setSelectedPage(firstPage);
+          const allowedPages = pagesForRole(saved.utilisateur.role).map((entry) => entry.id);
+          // "utilisateurs" (l'ancienne page "Comptes") n'existe plus : un lien ou un favori qui la
+          // référencerait encore retombe sur "Équipe", onglet Receveurs (section 4 du cahier des charges).
+          const requestedPageRaw = searchParams.get("page");
+          const requestedPage = requestedPageRaw === "utilisateurs" ? "equipe" : requestedPageRaw;
+          const initialPage = requestedPage && allowedPages.includes(requestedPage)
+            ? requestedPage
+            : allowedPages[0] ?? "";
+          setSelectedPage(initialPage);
+          const requestedOnglet = searchParams.get("onglet");
+          const ongletsPermis = ongletsEquipePourRole(saved.utilisateur.role);
+          const initialOnglet = requestedPageRaw === "utilisateurs" ? "receveurs"
+            : (requestedOnglet && ongletsPermis.includes(requestedOnglet)) ? requestedOnglet
+              : equipeOnglet;
+          if (initialOnglet !== equipeOnglet) setEquipeOnglet(initialOnglet);
+          // Reflète immédiatement la page résolue dans l'URL (même avant tout clic), pour qu'un lien
+          // copié juste après la connexion pointe déjà vers la bonne page (section 4).
+          if (initialPage) {
+            const params = new URLSearchParams();
+            params.set("page", initialPage);
+            if (initialPage === "equipe") params.set("onglet", initialOnglet);
+            router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+          }
         } else {
           // La connexion se fait maintenant sur une page dédiée, partagée par tous les rôles
           // sauf l'administrateur plateforme (voir app/page.tsx et app/plateforme/page.tsx).
@@ -202,6 +281,11 @@ export default function AdminApp() {
       setEditingLine(null);
       setEditingDevice(null);
       setShowCreateCarrier(false);
+      setShowCreateBus(false);
+      setShowCreateLine(false);
+      setShowCreateDevice(false);
+      setShowCreateService(false);
+      setShowTariffForm(false);
       setEditingCarrier(null);
       setValidatedNetworkSnapshot(null);
       await loadPage(page);
@@ -214,11 +298,30 @@ export default function AdminApp() {
     }
   }
 
-  function choosePage(page: string) {
+  // Reflète la page (et l'onglet Équipe) courante dans l'URL, pour qu'elle reste un lien direct,
+  // rechargeable et partageable (section 4). `replace` (pas `push`) : naviguer dans l'admin ne doit pas
+  // empiler une entrée d'historique par clic, seul le lien affiché à un instant donné compte.
+  function updateUrl(page: string, onglet?: string) {
+    const params = new URLSearchParams();
+    params.set("page", page);
+    if (page === "equipe" && onglet) params.set("onglet", onglet);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  }
+
+  function chooseEquipeOnglet(onglet: string) {
+    setEquipeOnglet(onglet);
+    updateUrl("equipe", onglet);
+  }
+
+  // `onglet` n'est utile que pour "equipe" (ex. depuis les actions rapides du tableau de bord, qui
+  // veulent ouvrir directement l'onglet Receveurs) ; sans lui, l'onglet déjà sélectionné est conservé.
+  function choosePage(page: string, onglet?: string) {
     setMenuOpen(false);
-    if (page === selectedPage) return;
+    if (page === selectedPage && (page !== "equipe" || !onglet || onglet === equipeOnglet)) return;
     const proceed = () => {
       setSelectedPage(page);
+      if (page === "equipe" && onglet) setEquipeOnglet(onglet);
+      updateUrl(page, page === "equipe" ? (onglet ?? equipeOnglet) : undefined);
       setError("");
       setNotice("");
       setForm({});
@@ -226,6 +329,11 @@ export default function AdminApp() {
       setEditingLine(null);
       setEditingDevice(null);
       setShowCreateCarrier(false);
+      setShowCreateBus(false);
+      setShowCreateLine(false);
+      setShowCreateDevice(false);
+      setShowCreateService(false);
+      setShowTariffForm(false);
       setEditingCarrier(null);
       setStops(emptyStops);
       setValidatedNetworkSnapshot(null);
@@ -344,23 +452,6 @@ export default function AdminApp() {
     );
   }
 
-  async function handleUserSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const role = form.role ?? "RECEVEUR";
-    const result = await runAction("/utilisateurs", "POST", {
-      login: form.login?.trim(),
-      nom: form.nom?.trim(),
-      role,
-      ...(form.telephone?.trim() ? { telephone: form.telephone.trim() } : {}),
-      // Un bus attribué permet au receveur d'ouvrir un trajet sans le choisir lui-même.
-      ...(role === "RECEVEUR" && form.busId ? { busId: form.busId } : {}),
-    }, "Utilisateur créé.") as { utilisateur?: { motDePasseGenere?: string } } | undefined;
-    const password = result?.utilisateur?.motDePasseGenere;
-    if (password) {
-      requestInfo(`Compte créé. Mot de passe généré : ${password}\n\nNotez-le ou transmettez-le maintenant : il ne sera plus jamais affiché.`);
-    }
-  }
-
   async function handleDeviceSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const body = {
@@ -403,7 +494,7 @@ export default function AdminApp() {
     }, "Transporteur créé.") as { comptePrincipal?: { motDePasseGenere?: string } } | undefined;
     const password = result?.comptePrincipal?.motDePasseGenere;
     if (password) {
-      requestInfo(`Transporteur créé. Mot de passe généré : ${password}\n\nNotez-le ou transmettez-le maintenant : il ne sera plus jamais affiché.`);
+      requestInfo("Transporteur créé.", password);
     }
   }
 
@@ -424,13 +515,14 @@ export default function AdminApp() {
     );
   }
 
-  const currentPage = pages.find((page) => page.id === selectedPage) ?? pages[0];
-  const currentGroup = nav.find((entry) => entry.kind === "group" && entry.pages.some((page) => page.id === selectedPage));
+  // Libellé affiché en petit au-dessus du titre, dans la topbar (voir PageHeading, admin-ui.tsx) :
+  // celui du groupe de menu contenant la page courante (ex. "Équipe", "Réseau"), comme sur la maquette.
+  // Une page autonome (sans groupe, ex. le tableau de bord) n'en a pas.
+  const currentGroupLabel = nav.find((entry) => entry.kind === "group" && entry.pages.some((entryPage) => entryPage.id === selectedPage))?.label ?? null;
   const sectionData: AdminSectionData = (data[selectedPage] as AdminSectionData | undefined) ?? {};
   const busRows = sectionData.bus ?? [];
   const lineRows = sectionData.lignes ?? [];
   const tariffRows = sectionData.tarifs ?? [];
-  const userRows = sectionData.utilisateurs ?? [];
   const deviceRows = sectionData.appareils ?? [];
   const serviceRows = sectionData.services ?? [];
   const saleRows = sectionData.ventes ?? [];
@@ -448,35 +540,12 @@ export default function AdminApp() {
         </div>
         <div className="sidebar-caption">ESPACE DE TRAVAIL</div>
         <nav className="main-nav" aria-label="Navigation principale">
-          {nav.map((entry, index) => {
-            if (entry.kind === "page") {
-              return (
-                <button key={entry.id} className={`nav-item ${selectedPage === entry.id ? "active" : ""}`} onClick={() => choosePage(entry.id)}>
-                  <span className="nav-number">{String(index + 1).padStart(2, "0")}</span>{entry.label}
-                  {selectedPage === entry.id && <span className="nav-active-mark" />}
-                </button>
-              );
-            }
-            const groupActive = entry.pages.some((page) => page.id === selectedPage);
+          {pages.map((entryPage) => {
+            const EntryIcon = PAGE_ICONS[entryPage.id] ?? DashboardIcon;
             return (
-              <div key={entry.id} className="nav-group">
-                <button
-                  className={`nav-item ${groupActive ? "active" : ""}`}
-                  onClick={() => { if (!groupActive) choosePage(entry.pages[0].id); }}
-                >
-                  <span className="nav-number">{String(index + 1).padStart(2, "0")}</span>{entry.label}
-                  {groupActive && <span className="nav-active-mark" />}
-                </button>
-                {groupActive && (
-                  <div className="nav-subgroup">
-                    {entry.pages.map((page) => (
-                      <button key={page.id} className={`nav-subitem ${selectedPage === page.id ? "active" : ""}`} onClick={() => choosePage(page.id)}>
-                        {page.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <button key={entryPage.id} className={`nav-item ${selectedPage === entryPage.id ? "active" : ""}`} onClick={() => choosePage(entryPage.id)}>
+                <span className="nav-icon"><EntryIcon size={17} /></span>{entryPage.label}
+              </button>
             );
           })}
         </nav>
@@ -494,26 +563,28 @@ export default function AdminApp() {
       )}
 
       <main className="main-area">
+        {/* Pas de logo/fil d'Ariane (section 6) : chaque page porte déjà son propre titre. Sur le
+            tableau de bord, la salutation (date, « Bonjour… », pastille de synchro) est remontée ici
+            via un portail (voir DashboardTransporteur) pour former UNE seule bande d'en-tête avec
+            l'avatar, comme sur la maquette, au lieu de défiler avec le contenu de la page. */}
         <header className="topbar">
           <button className="topbar-hamburger" onClick={() => setMenuOpen(true)} aria-label="Ouvrir le menu">
             <MenuIcon />
           </button>
-          <div className="topbar-left">
-            <img src="/magbana-mark.svg" alt="Magbana" className="topbar-logo" />
-            <div className="breadcrumb">
-              {currentGroup && <><span>{currentGroup.label}</span><b>/</b></>}
-              <strong>{currentPage.label}</strong>
-            </div>
-          </div>
+          <div className="topbar-page-header" ref={setTopbarSlot} />
           <div className="topbar-right">
-            <span className="topbar-date">{formatDate(new Date(), { dateStyle: "full" })}</span>
-            <span className="avatar avatar-small">{user?.nom?.slice(0, 1).toUpperCase()}</span>
-            <button className="topbar-logout" onClick={logout} aria-label="Se déconnecter">
-              <LogoutIcon /><span className="topbar-logout-label">Déconnexion</span>
+            <button
+              className="avatar avatar-small topbar-avatar"
+              onClick={() => requestConfirm("Se déconnecter ?", logout)}
+              aria-label="Se déconnecter"
+              title="Se déconnecter"
+            >
+              {user?.nom?.slice(0, 1).toUpperCase()}
             </button>
           </div>
         </header>
         <div className="page-content">
+         <TopbarSlotContext.Provider value={{ slot: topbarSlot, groupLabel: currentGroupLabel }}>
           {(error || notice) && (
             <div className={`alert ${error ? "alert-error" : "alert-success"}`} role={error ? "alert" : "status"}>
               <span>{error || notice}</span>
@@ -523,8 +594,23 @@ export default function AdminApp() {
           {loading && <div className="loading-bar"><span /></div>}
 
           {selectedPage === "dashboard" && (
+            <DashboardTransporteur role={user?.role ?? ""} onNavigate={(page, onglet) => choosePage(page, onglet)} />
+          )}
+
+          {selectedPage === "equipe" && (
+            <EquipeEcran
+              role={user?.role ?? ""}
+              onglet={equipeOnglet}
+              onOngletChange={chooseEquipeOnglet}
+              requestConfirm={requestConfirm}
+              requestInfo={requestInfo}
+              setError={setError}
+            />
+          )}
+
+          {selectedPage === "analyse" && (
             <Dashboard
-              report={sectionData.dashboard as Report | undefined}
+              report={sectionData.analyse as Report | undefined}
               buses={sectionData.buses as Bus[] | undefined}
               services={sectionData.services as Service[] | undefined}
               role={user?.role ?? ""}
@@ -532,7 +618,7 @@ export default function AdminApp() {
               to={salesTo}
               setFrom={setSalesFrom}
               setTo={setSalesTo}
-              refresh={(overrideFrom, overrideTo) => void loadPage("dashboard", overrideFrom ?? salesFrom, overrideTo ?? salesTo)}
+              refresh={(overrideFrom, overrideTo) => void loadPage("analyse", overrideFrom ?? salesFrom, overrideTo ?? salesTo)}
               setError={setError}
               loading={loading}
             />
@@ -554,7 +640,6 @@ export default function AdminApp() {
             busRows,
             lineRows,
             tariffRows,
-            userRows,
             deviceRows,
             serviceRows,
             saleRows,
@@ -562,7 +647,6 @@ export default function AdminApp() {
             onBusSubmit: handleBusSubmit,
             onLineSubmit: handleLineSubmit,
             onTariffSubmit: handleTariffSubmit,
-            onUserSubmit: handleUserSubmit,
             onDeviceSubmit: handleDeviceSubmit,
             onServiceSubmit: handleServiceSubmit,
             onCarrierSubmit: handleCarrierSubmit,
@@ -574,6 +658,16 @@ export default function AdminApp() {
             setEditingDevice,
             showCreateCarrier,
             setShowCreateCarrier,
+            showCreateBus,
+            setShowCreateBus,
+            showCreateLine,
+            setShowCreateLine,
+            showCreateDevice,
+            setShowCreateDevice,
+            showCreateService,
+            setShowCreateService,
+            showTariffForm,
+            setShowTariffForm,
             editingCarrier,
             setEditingCarrier,
             stops,
@@ -626,9 +720,37 @@ export default function AdminApp() {
           <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />
           <PromptDialog request={promptRequest} onClose={() => setPromptRequest(null)} />
           <InfoDialog request={infoRequest} onClose={() => setInfoRequest(null)} />
+         </TopbarSlotContext.Provider>
         </div>
         <footer className="page-footer"><span>Magbana · Billetterie de bus</span><span>Interface d’administration · Accès protégé</span></footer>
       </main>
+
+      <nav className="mobile-tabbar" aria-label="Navigation mobile">
+        {mobileTabs.map((page) => {
+          const TabIcon = PAGE_ICONS[page.id] ?? DashboardIcon;
+          return (
+            <button key={page.id} className={`mobile-tab ${selectedPage === page.id ? "active" : ""}`} onClick={() => choosePage(page.id)}>
+              <TabIcon size={20} /><span>{MOBILE_LABELS[page.id] ?? page.label}</span>
+            </button>
+          );
+        })}
+        {overflowPages.length > 0 && (
+          <button className={`mobile-tab ${plusOpen ? "active" : ""}`} onClick={() => setPlusOpen(true)} aria-haspopup="true" aria-expanded={plusOpen}>
+            <MoreIcon size={20} /><span>Plus</span>
+          </button>
+        )}
+      </nav>
+      {plusOpen && (
+        <div className="mobile-sheet-backdrop" role="presentation" onClick={() => setPlusOpen(false)}>
+          <div className="mobile-sheet" role="menu" aria-label="Autres pages" onClick={(event) => event.stopPropagation()}>
+            <span className="mobile-sheet-handle" />
+            {overflowPages.map((page) => (
+              <button key={page.id} role="menuitem" className="mobile-sheet-item" onClick={() => { setPlusOpen(false); choosePage(page.id); }}>{page.label}</button>
+            ))}
+            <button role="menuitem" className="mobile-sheet-item mobile-sheet-logout" onClick={logout}>Se déconnecter</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

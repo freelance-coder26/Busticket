@@ -3,13 +3,23 @@ import { calculateFare } from "./fare.js";
 export const ADMIN_PAGES = [
   { id: "dashboard", label: "Tableau de bord", roles: ["TRANSPORTEUR", "CONTROLEUR"] },
   { id: "bus", label: "Bus", roles: ["TRANSPORTEUR", "GESTIONNAIRE"], group: "reseau" },
-  // Le tarif par tronçon vit sur la même page que les lignes (un seul réglage global, pas assez
-  // consistant pour mériter sa propre entrée de menu) : voir AdminFeaturePages, bloc "lignes".
-  { id: "lignes", label: "Lignes & tarifs", roles: ["TRANSPORTEUR", "GESTIONNAIRE"], group: "reseau" },
-  { id: "utilisateurs", label: "Comptes", roles: ["TRANSPORTEUR", "GESTIONNAIRE"], group: "equipe" },
+  // Remplace l'ancienne page "Comptes" (id "utilisateurs") : chauffeurs et receveurs sur des onglets
+  // séparés pour tous, gestionnaires/contrôleurs en onglets supplémentaires pour le seul TRANSPORTEUR
+  // (un gestionnaire ne gère que des comptes receveur, voir backend/src/routes/utilisateurs.js). Déclarée
+  // avant "lignes" : ordre de la sidebar (section 4, maquette) = Tableau de bord, Bus, Équipe, Lignes…
+  { id: "equipe", label: "Équipe", roles: ["TRANSPORTEUR", "GESTIONNAIRE"], group: "equipe" },
+  { id: "lignes", label: "Lignes", roles: ["TRANSPORTEUR", "GESTIONNAIRE"], group: "reseau" },
   { id: "appareils", label: "Appareils", roles: ["TRANSPORTEUR"], group: "equipe" },
   { id: "services", label: "Services", roles: ["TRANSPORTEUR", "GESTIONNAIRE"], group: "activite" },
-  { id: "ventes", label: "Ventes", roles: ["TRANSPORTEUR", "GESTIONNAIRE", "CONTROLEUR"], group: "activite" },
+  { id: "ventes", label: "Tickets vendus", roles: ["TRANSPORTEUR", "GESTIONNAIRE", "CONTROLEUR"], group: "activite" },
+  // Sa propre entrée de menu, au même niveau que "Tickets vendus" (pas une sous-section de "Lignes") :
+  // voir AdminFeaturePages, bloc "tarifs". Réservé TRANSPORTEUR (voir backend/src/config/business.js,
+  // PERMISSIONS.tarifs), comme avant.
+  { id: "tarifs", label: "Tarifs", roles: ["TRANSPORTEUR"], group: "activite" },
+  // Ancien tableau de bord (indicateurs détaillés par période : écarts par bus, services silencieux,
+  // export CSV/Excel) conservé tel quel sous un autre nom, pour ne perdre aucune de ces données alors
+  // que "dashboard" devient le nouvel aperçu du jour (section 5 du cahier des charges Équipe/Dashboard).
+  { id: "analyse", label: "Analyse de période", roles: ["TRANSPORTEUR", "CONTROLEUR"], group: "activite" },
   // Instantanés figés par les receveurs à la clôture de leur journée (voir backend/src/routes/journees.js) :
   // lecture seule ici, la clôture elle-même ne se fait que depuis l'application receveur.
   { id: "journees", label: "Rapports journaliers", roles: ["TRANSPORTEUR", "GESTIONNAIRE", "CONTROLEUR"], group: "activite" },
@@ -17,6 +27,17 @@ export const ADMIN_PAGES = [
   { id: "plateforme", label: "Vue d’ensemble", roles: ["ADMIN_PLATEFORME"] },
   { id: "transporteurs", label: "Transporteurs", roles: ["ADMIN_PLATEFORME"] },
 ];
+
+// Onglets de la page Équipe par rôle (section 4 du cahier des charges) : jamais un nouveau rôle, juste
+// quels comptes existants un rôle peut voir dans cette page à onglets.
+export const EQUIPE_ONGLETS = {
+  TRANSPORTEUR: ["chauffeurs", "receveurs", "gestionnaires", "controleurs"],
+  GESTIONNAIRE: ["chauffeurs", "receveurs"],
+};
+
+export function ongletsEquipePourRole(role) {
+  return EQUIPE_ONGLETS[role] ?? [];
+}
 
 // Regroupe les pages d'une même famille métier sous une seule entrée de sidebar (voir l'audit de
 // l'espace transporteur : 10 pages à plat n'étaient pas praticables). Ne change jamais les droits par

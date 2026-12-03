@@ -136,7 +136,7 @@ export default function Dashboard({
 
   return (
     <>
-      <PageHeading eyebrow="VUE D’ENSEMBLE" title="Tableau de bord" description="Les indicateurs de votre réseau, en un seul regard." />
+      <PageHeading eyebrow="VUE D’ENSEMBLE" title="Analyse de période" description="Indicateurs détaillés sur une période choisie : écarts par bus, services actifs, export CSV/Excel." />
       <Panel className="filter-panel dashboard-filter">
         <span className="filter-label">PÉRIODE</span>
         <Field label="Du" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />

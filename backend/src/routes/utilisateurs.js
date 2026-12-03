@@ -5,9 +5,11 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
+import { receveurIdsEnServiceAujourdHui } from "../services/activite-jour.js";
 import { writeAudit } from "../services/audit.js";
 import { generatePassword } from "../utils/generate-password.js";
 import { HttpError } from "../utils/http-error.js";
+import { bornesJourConakry, dateJourConakry } from "../utils/jour-conakry.js";
 import { parsePagination } from "../utils/pagination.js";
 import { idSchema, nomSchema, parseBody } from "../utils/validation.js";
 import { tenantId } from "./shared.js";
@@ -51,7 +53,23 @@ router.get("/utilisateurs", authenticate, authorize("utilisateurs"), async (requ
       take,
     }),
   ]);
-  response.json({ page, limite: pageSize, total, utilisateurs });
+  // « Aujourd'hui » (En service / Hors service, page Équipe) n'est jamais stocké : même définition et
+  // même requête que le KPI « Receveurs en service » du tableau de bord (voir routes/dashboard.js), pour
+  // que les deux écrans affichent toujours le même chiffre. Calculé seulement si la page contient des
+  // receveurs, pour ne pas alourdir la liste "Comptes" d'un gestionnaire qui n'en affiche aucun ce jour-là.
+  const { start: debutJour, end: finJour } = bornesJourConakry(dateJourConakry(new Date()));
+  const receveursEnService = utilisateurs.some((utilisateur) => utilisateur.role === "RECEVEUR")
+    ? await receveurIdsEnServiceAujourdHui(prisma, where.transporteurId, { debutJour, finJour })
+    : new Set();
+  response.json({
+    page,
+    limite: pageSize,
+    total,
+    utilisateurs: utilisateurs.map((utilisateur) => ({
+      ...utilisateur,
+      ...(utilisateur.role === "RECEVEUR" ? { enServiceAujourdHui: receveursEnService.has(utilisateur.id) } : {}),
+    })),
+  });
 });
 router.post("/utilisateurs", authenticate, authorize("utilisateurs"), async (request, response) => {
   const input = parseBody(z.object({

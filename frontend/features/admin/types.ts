@@ -13,12 +13,37 @@ export type Line = { id: string; nom: string; actif: boolean; reperes: Stop[] };
 export type Bus = { id: string; code: string; nom: string; actif: boolean; versementAttenduGnf: number | null };
 export type Account = {
   id: string; nom: string; login: string; role: string; actif: boolean;
+  telephone?: string | null;
   // Bus attribué (receveurs seulement) : voir Utilisateur.busId, qui remplace la sélection de
   // montée/descente sur l'écran de vente — le receveur ouvre un trajet avec ce bus déjà fixé.
   busId?: string | null;
   busAttribue?: { id: string; code: string; nom: string } | null;
+  // Receveurs seulement : même définition que le KPI "Receveurs en service" du tableau de bord
+  // (voir backend/src/services/activite-jour.js), calculé à chaque lecture de GET /utilisateurs.
+  enServiceAujourdHui?: boolean;
 };
 export type Device = { id: string; nom: string; prefixeTicket: string; actif: boolean; receveur?: Account | null };
+
+// Un chauffeur n'a ni compte ni rôle (voir backend/src/services/chauffeurs.js) : statut et bus sont
+// calculés par le serveur à chaque lecture, jamais stockés côté client ni côté base.
+export type StatutChauffeur = "EN_POSTE" | "SANS_BUS" | "INACTIF";
+export type Chauffeur = {
+  id: string;
+  nomComplet: string;
+  telephone: string;
+  actif: boolean;
+  statut: StatutChauffeur;
+  bus: { id: string; code: string; nom: string } | null;
+  depuisLe: string | null;
+  createdAt: string;
+};
+export type CompteursChauffeurs = { tous: number; enPoste: number; sansBus: number; inactifs: number };
+// Renvoyé par POST /chauffeurs/:id/attribution en cas de conflit (409) : de quoi afficher la
+// confirmation avant/après du remplacement (section 4 du cahier des charges Équipe).
+export type ConflitAttribution = {
+  chauffeurActuelDuBus: { id: string; nomComplet: string } | null;
+  busActuelDuChauffeur: { id: string; code: string; nom: string } | null;
+};
 export type Service = {
   id: string;
   sens: string;
@@ -147,19 +172,53 @@ export type RapportJournalierDetail = RapportJournalierResume & {
   trajets: TrajetRapport[];
 };
 
+// GET /dashboard (nouveau tableau de bord transporteur, section 5 du cahier des charges Équipe/Dashboard).
+export type EvenementActiviteType = "TRAJET_OUVERT" | "TRAJET_CLOTURE" | "ECART_CONSTATE" | "RECEVEUR_CONNECTE";
+export type EvenementActivite = {
+  type: EvenementActiviteType;
+  at: string;
+  busCode?: string;
+  ligneNom?: string;
+  receveur: string | null;
+  ecartGnf?: number;
+};
+export type TopBusJour = { code: string; nom: string; tickets: number; recettesGnf: number };
+export type JourRecettes = { cle: string; recettesGnf: number };
+export type LigneRecettes = { ligne: string; recettesGnf: number; pourcentage: number };
+export type DashboardData = {
+  transporteur: { nom: string };
+  dateServeur: string;
+  derniereSynchroAt: string | null;
+  kpis: {
+    busActifs: number;
+    totalBus: number;
+    receveursEnService: number;
+    totalReceveurs: number;
+    recettesDuJourGnf: number;
+    recettesVariationPct: number | null;
+    ticketsVendusDuJour: number;
+    prixMoyenGnf: number;
+  };
+  evolutionRecettes: JourRecettes[];
+  topBus: TopBusJour[];
+  repartitionRecettes: LigneRecettes[];
+  activiteRecente: EvenementActivite[];
+  periode: number;
+};
+
 // La réponse API diffère selon la page admin sélectionnée ; ce type réunit tous les champs possibles
 // (chacun optionnel) pour que l'accès à un champ soit vérifié par le compilateur plutôt que forcé par `as`.
 export type AdminSectionData = {
   bus?: Bus[];
   lignes?: Line[];
   tarifs?: Tariff[];
-  utilisateurs?: Account[];
   appareils?: Device[];
   services?: Service[];
   ventes?: Sale[];
   transporteurs?: Carrier[];
   evenements?: AuditEvent[];
-  dashboard?: Report;
+  // Ancien tableau de bord détaillé par période, conservé sous la page "analyse" (voir shared/admin-utils.js).
+  analyse?: Report;
   buses?: Bus[];
 };
 export type Data = Record<string, unknown>;

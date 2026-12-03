@@ -279,6 +279,9 @@ td strong { color: var(--ink); font-weight: 700; }
 .detail-dialog-wide .two-column { margin: 0; }
 .detail-dialog .panel-title { justify-content: space-between; }
 .detail-dialog .panel-title h2 { margin: 0; }
+/* Mot de passe généré, affiché une seule fois (InfoDialog, admin-ui.tsx) : gros, espacé, groupé par
+   blocs de 5 caractères pour être facile à lire ou dicter à l'oral. */
+.generated-password { margin: 4px 0 2px; padding: 10px 14px; border-radius: 8px; background: #eef1f8; color: var(--navy); font-family: Consolas, monospace; font-size: 20px; font-weight: 700; letter-spacing: .06em; text-align: center; }
 .detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
 .detail-grid > div { min-width: 0; padding: 11px 0; border-bottom: 1px solid #edf1ef; }
 .detail-grid span { display: block; margin-bottom: 5px; color: var(--quiet); font-size: 10px; }
@@ -642,7 +645,9 @@ td strong { color: var(--ink); font-weight: 700; }
 .admin-shell .sync-pill.sync-stale { color: #92620a; background: #FFF3D4; }
 .admin-shell .sync-pill.sync-stale i { background: #E0A62B; }
 
-.admin-shell .db-kpis { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 14px; }
+/* « Recettes du jour » (3ᵉ tuile) élargie pour les gros montants (maquette) : les trois autres KPI
+   gardent une largeur égale entre eux. */
+.admin-shell .db-kpis { display: grid; grid-template-columns: 1fr 1fr 1.6fr 1fr; gap: 14px; }
 .admin-shell .db-kpi { display: flex; flex-direction: column; gap: 4px; padding: 18px; }
 .admin-shell .db-kpi-highlight { background: var(--navy); }
 .admin-shell .db-kpi-highlight .db-kpi-label, .admin-shell .db-kpi-highlight .db-kpi-note { color: #C9D6EE; }
@@ -706,7 +711,10 @@ td strong { color: var(--ink); font-weight: 700; }
 .admin-shell .db-quickactions { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
 
 @media (max-width: 1023px) {
-  .admin-shell .db-kpis { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  /* « Recettes du jour » passe en carte pleine largeur au-dessus, les trois autres KPI restent à égalité
+     sur une ligne en dessous (maquette mobile). */
+  .admin-shell .db-kpis { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .admin-shell .db-kpi-highlight { grid-column: 1 / -1; order: -1; }
   .admin-shell .db-grid { grid-template-columns: 1fr; }
   .admin-shell .db-quickactions { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .admin-shell .db-donut-panel { flex-direction: column; align-items: stretch; }

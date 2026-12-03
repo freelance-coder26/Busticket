@@ -15,3 +15,13 @@ export function parseBody(schema, value) {
 export const idSchema = z.string().uuid("identifiant invalide");
 export const nomSchema = z.string().trim().min(1).max(120);
 export const montantSchema = z.number().int().positive().safe();
+// Le compte receveur n'impose aucun format de téléphone (champ libre existant, hors périmètre de cette
+// validation) : le chauffeur, nouveau, applique donc directement le format guinéen standard,
+// ex. « +224 623 90 41 18 » (espacement libre, 9 chiffres après l'indicatif, débutant par 6).
+export const telephoneGuineenSchema = z
+  .string()
+  .trim()
+  .regex(/^\+224\s?6\d{2}(\s?\d{2}){3}$/, "Le téléphone doit être au format +224 6XX XX XX XX.");
+// Date calendaire (AAAA-MM-JJ) sans heure, utilisée pour les bornes d'une attribution chauffeur ↔ bus
+// (voir services/chauffeurs.js : la notion d'heure n'existe pas pour ce cahier des charges).
+export const dateJourSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La date doit être au format AAAA-MM-JJ.");

@@ -4,6 +4,7 @@ import { calculateFare } from "../../shared/fare.js";
 import {
   formatGnf,
   navForRole,
+  ongletsEquipePourRole,
   pagesForRole,
   simulateFare,
   translateApiError,
@@ -57,19 +58,21 @@ test("la navigation regroupe les pages liées sans changer les droits par rôle"
   const transporteurNav = navForRole("TRANSPORTEUR");
   assert.deepEqual(transporteurNav.map(({ id }) => id), ["dashboard", "reseau", "equipe", "activite"]);
   assert.deepEqual(transporteurNav.find((entry) => entry.id === "reseau").pages.map(({ id }) => id), ["bus", "lignes"]);
-  assert.deepEqual(transporteurNav.find((entry) => entry.id === "equipe").pages.map(({ id }) => id), ["utilisateurs", "appareils"]);
-  assert.deepEqual(transporteurNav.find((entry) => entry.id === "activite").pages.map(({ id }) => id), ["services", "ventes", "journees", "audit"]);
+  // "Comptes" (id "utilisateurs") a été remplacée par "Équipe" (id "equipe", à onglets) : même
+  // emplacement dans le groupe, à côté d'Appareils qui ne change pas.
+  assert.deepEqual(transporteurNav.find((entry) => entry.id === "equipe").pages.map(({ id }) => id), ["equipe", "appareils"]);
+  assert.deepEqual(transporteurNav.find((entry) => entry.id === "activite").pages.map(({ id }) => id), ["services", "ventes", "tarifs", "analyse", "journees", "audit"]);
 
   // Le gestionnaire n'a ni tableau de bord, ni appareils, ni tarifs, ni audit : les groupes ne doivent
   // contenir que ce à quoi il a droit, jamais la liste complète du transporteur.
   const gestionnaireNav = navForRole("GESTIONNAIRE");
   assert.deepEqual(gestionnaireNav.map(({ id }) => id), ["reseau", "equipe", "activite"]);
-  assert.deepEqual(gestionnaireNav.find((entry) => entry.id === "equipe").pages.map(({ id }) => id), ["utilisateurs"]);
+  assert.deepEqual(gestionnaireNav.find((entry) => entry.id === "equipe").pages.map(({ id }) => id), ["equipe"]);
   assert.deepEqual(gestionnaireNav.find((entry) => entry.id === "activite").pages.map(({ id }) => id), ["services", "ventes", "journees"]);
 
   const controleurNav = navForRole("CONTROLEUR");
   assert.deepEqual(controleurNav.map(({ id }) => id), ["dashboard", "activite"]);
-  assert.deepEqual(controleurNav.find((entry) => entry.id === "activite").pages.map(({ id }) => id), ["ventes", "journees"]);
+  assert.deepEqual(controleurNav.find((entry) => entry.id === "activite").pages.map(({ id }) => id), ["ventes", "analyse", "journees"]);
 
   assert.deepEqual(navForRole("RECEVEUR"), []);
 
@@ -77,6 +80,12 @@ test("la navigation regroupe les pages liées sans changer les droits par rôle"
   const plateformeNav = navForRole("ADMIN_PLATEFORME");
   assert.deepEqual(plateformeNav.map(({ id }) => id), ["plateforme", "transporteurs"]);
   assert.ok(plateformeNav.every((entry) => entry.kind === "page"));
+});
+
+test("les onglets de la page Équipe dépendent du rôle, sans ajouter de nouveau rôle", () => {
+  assert.deepEqual(ongletsEquipePourRole("TRANSPORTEUR"), ["chauffeurs", "receveurs", "gestionnaires", "controleurs"]);
+  assert.deepEqual(ongletsEquipePourRole("GESTIONNAIRE"), ["chauffeurs", "receveurs"]);
+  assert.deepEqual(ongletsEquipePourRole("RECEVEUR"), []);
 });
 
 test("traduit les erreurs de l'API en français", () => {

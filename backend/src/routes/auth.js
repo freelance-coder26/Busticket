@@ -64,7 +64,21 @@ router.post("/login", async (request, response) => {
     throw new HttpError(401, "Identifiants incorrects.", "IDENTIFIANTS_INVALIDES");
   }
 
-  const tokens = await prisma.$transaction((transaction) => createTokenPair(transaction, user));
+  const tokens = await prisma.$transaction(async (transaction) => {
+    const pair = await createTokenPair(transaction, user);
+    // Seule la connexion d'un receveur alimente l'activité récente du tableau de bord transporteur
+    // (voir routes/dashboard.js) : celle d'un transporteur/gestionnaire/contrôleur n'intéresse personne d'autre.
+    if (user.transporteurId && user.role === "RECEVEUR") {
+      await writeAudit(transaction, {
+        transporteurId: user.transporteurId,
+        acteurId: user.id,
+        action: "CONNEXION",
+        entite: "Utilisateur",
+        entiteId: user.id,
+      });
+    }
+    return pair;
+  });
   writeRefreshCookie(response, tokens.refreshToken, REFRESH_TTL_MS);
   response.json({ utilisateur: publicUser(user), accessToken: tokens.accessToken });
 });

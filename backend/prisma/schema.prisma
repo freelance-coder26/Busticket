@@ -49,6 +49,7 @@ model Transporteur {
   journalAudit        JournalAudit[]
   jetonsRefresh       JetonRefresh[]
   rapportsJournaliers RapportJournalier[]
+  chauffeurs          Chauffeur[]
 
   @@index([actif])
 }
@@ -105,6 +106,7 @@ model Bus {
   services            Service[]
   receveursAttribues  Utilisateur[]       @relation("ReceveurBus")
   rapportsJournaliers RapportJournalier[]
+  attributionsChauffeur AttributionChauffeur[]
 
   @@unique([transporteurId, code])
   @@index([transporteurId, actif])
@@ -318,6 +320,41 @@ model JournalAudit {
 
   @@index([transporteurId, createdAt])
   @@index([transporteurId, entite, entiteId])
+}
+
+// Un chauffeur n'a ni compte ni connexion : le transporteur tient seulement sa liste et le bus qu'il
+// conduit (voir AttributionChauffeur). Il n'apparaît jamais sur un ticket, une vente ou un rapport.
+model Chauffeur {
+  id             String                 @id @default(uuid()) @db.Uuid
+  transporteurId String                 @db.Uuid
+  nomComplet     String
+  telephone      String
+  actif          Boolean                @default(true)
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  transporteur   Transporteur           @relation(fields: [transporteurId], references: [id], onDelete: Restrict)
+  attributions   AttributionChauffeur[]
+
+  @@index([transporteurId, actif])
+}
+
+// Historique des conduites d'un bus : au plus une ligne par bus et par chauffeur a dateFin NULL (en
+// cours) à un instant donné, imposé par un index unique partiel posé en SQL brut dans la migration
+// (Prisma ne sait pas exprimer un index partiel dans le schéma). dateFin est EXCLUSIVE (voir
+// services/chauffeurs.js) : l'attribution vaut de dateDebut inclus à dateFin exclu.
+model AttributionChauffeur {
+  id          String     @id @default(uuid()) @db.Uuid
+  chauffeurId String     @db.Uuid
+  busId       String     @db.Uuid
+  dateDebut   DateTime   @db.Date
+  dateFin     DateTime?  @db.Date
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  chauffeur   Chauffeur  @relation(fields: [chauffeurId], references: [id], onDelete: Restrict)
+  bus         Bus        @relation(fields: [busId], references: [id], onDelete: Restrict)
+
+  @@index([chauffeurId, dateFin])
+  @@index([busId, dateFin])
 }
 
 model JetonRefresh {

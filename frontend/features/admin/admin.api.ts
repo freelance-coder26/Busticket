@@ -14,7 +14,6 @@ import type {
   Sale,
   SaleDetail,
   Service,
-  Tariff,
 } from "./types";
 
 type RequestMethod = "POST" | "PATCH" | "DELETE";
@@ -74,16 +73,22 @@ export async function loadAdminPage({
   status,
   role,
 }: LoadAdminPageOptions): Promise<Data> {
-  if (page === "dashboard") {
+  // Le nouvel aperçu du jour (section 5) se recharge lui-même sur GET /dashboard : rien à préparer ici.
+  // "equipe" fait de même pour chauffeurs/receveurs/gestionnaires/contrôleurs (voir EquipeEcran.tsx).
+  if (page === "dashboard" || page === "equipe") return {};
+
+  // Ancien tableau de bord détaillé par période (écarts par bus, services silencieux, export) :
+  // conservé à l'identique sous un autre id de page, voir shared/admin-utils.js.
+  if (page === "analyse") {
     const report = await apiRequest<Report>(`/rapports?du=${from}&au=${to}`);
     if (role === "TRANSPORTEUR") {
       const [buses, services] = await Promise.all([
         apiRequest<{ bus: Bus[] }>("/bus"),
         apiRequest<{ services: Service[] }>("/services"),
       ]);
-      return { dashboard: report, buses: buses.bus, services: services.services };
+      return { analyse: report, buses: buses.bus, services: services.services };
     }
-    return { dashboard: report };
+    return { analyse: report };
   }
 
   if (page === "ventes") {
@@ -149,27 +154,19 @@ export async function loadAdminPage({
   const route = page === "lignes" ? "lignes" : page;
   const key = page === "bus" ? "bus"
     : page === "lignes" ? "lignes"
-      : page === "utilisateurs" ? "utilisateurs"
-        : page === "appareils" ? "appareils"
+      : page === "appareils" ? "appareils"
+        : page === "tarifs" ? "tarifs"
           : "services";
-  // Ces quatre listes principales sont paginées côté serveur (voir backend/src/routes/*.js) : les
+  // Ces trois listes principales sont paginées côté serveur (voir backend/src/routes/*.js) : les
   // appels « dropdown » plus bas (availableBuses, availableLines...) restent volontairement non
   // paginés, la limite par défaut de 100 leur suffit tant que le parc reste à cette échelle.
-  const paginatedListPages = new Set(["bus", "lignes", "utilisateurs", "appareils"]);
+  const paginatedListPages = new Set(["bus", "lignes", "appareils"]);
   const query = paginatedListPages.has(page)
     ? `?${new URLSearchParams({ page: String(pageNumber), limit: "100" }).toString()}`
     : "";
   const result = await apiRequest<Record<string, unknown>>(`/${route}${query}`);
   const payload: Data = { [key]: result[key] };
   if (paginatedListPages.has(page)) payload.total = result.total;
-
-  // Le tarif par tronçon est affiché sur la page "lignes" (voir shared/admin-utils.js) mais reste une
-  // route à part et réservée au TRANSPORTEUR côté serveur (backend/src/config/business.js) : on ne la
-  // charge donc que pour ce rôle, jamais pour GESTIONNAIRE qui recevrait un 403.
-  if (page === "lignes" && role === "TRANSPORTEUR") {
-    const tariffResult = await apiRequest<{ tarifs: Tariff[] }>("/tarifs");
-    payload.tarifs = tariffResult.tarifs;
-  }
 
   if (page === "services") {
     const [busResult, lineResult, userResult] = await Promise.all([
@@ -191,13 +188,6 @@ export async function loadAdminPage({
   if (page === "appareils") {
     const accounts = await apiRequest<{ utilisateurs: Account[] }>("/utilisateurs");
     payload.receivers = accounts.utilisateurs.filter((account) => account.role === "RECEVEUR");
-  }
-
-  if (page === "utilisateurs") {
-    // Un bus attribué (Utilisateur.busId) permet au receveur d'ouvrir un trajet avec seulement
-    // ligne + terminus, sans le choisir lui-même (voir frontend/app/receveur/page.tsx).
-    const busResult = await apiRequest<{ bus: Bus[] }>("/bus");
-    payload.availableBuses = busResult.bus;
   }
 
   return payload;

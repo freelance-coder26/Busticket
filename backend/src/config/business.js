@@ -27,7 +27,13 @@ export const PERMISSIONS = Object.freeze({
   lignesLecture: ["TRANSPORTEUR", "GESTIONNAIRE", "RECEVEUR"],
   tarifs: ["TRANSPORTEUR"],
   utilisateurs: ["TRANSPORTEUR", "GESTIONNAIRE"],
+  // Un chauffeur n'a pas de compte : sa gestion suit les mêmes droits que celle des receveurs
+  // (page « Équipe »), voir services/chauffeurs.js et routes/chauffeurs.js.
+  chauffeurs: ["TRANSPORTEUR", "GESTIONNAIRE"],
   appareils: ["TRANSPORTEUR"],
+  // Tableau de bord transporteur (GET /dashboard) : même lectorat que l'ancien tableau de bord
+  // basé sur /rapports, pour ne retirer d'accès à personne.
+  dashboard: ["TRANSPORTEUR", "CONTROLEUR"],
   services: ["TRANSPORTEUR", "GESTIONNAIRE", "RECEVEUR"],
   ventesLecture: ["TRANSPORTEUR", "GESTIONNAIRE", "RECEVEUR", "CONTROLEUR"],
   ventesAnnulation: ["TRANSPORTEUR"],
