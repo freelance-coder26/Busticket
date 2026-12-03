@@ -4,28 +4,44 @@ const SESSION_KEY = "busticket-admin-session";
 // Le jeton de renouvellement n'est plus connu du JavaScript : il voyage en cookie HttpOnly.
 let memoryAccessToken = null;
 let refreshPromise = null;
+// Mémorise le choix "Rester connecté" du dernier login explicite : le renouvellement silencieux du
+// jeton et l'écran de changement de mot de passe rappellent setSession sans repréciser ce choix, et
+// doivent malgré tout continuer à écrire dans le même espace de stockage (localStorage ou sessionStorage).
+let rememberSession = true;
 
 export function getSession() {
   if (typeof window === "undefined") return null;
-  const value = window.localStorage.getItem(SESSION_KEY);
+  const value = window.localStorage.getItem(SESSION_KEY) ?? window.sessionStorage?.getItem(SESSION_KEY);
   if (!value) return null;
   try {
     const cached = JSON.parse(value);
     return { ...cached, accessToken: memoryAccessToken };
   } catch (error) {
     window.localStorage.removeItem(SESSION_KEY);
+    window.sessionStorage?.removeItem(SESSION_KEY);
     throw new Error("La session enregistrée est illisible. Veuillez vous reconnecter.", { cause: error });
   }
 }
 
-export function setSession(session) {
+// remember=false (case "Rester connecté" décochée) : la session ne survit pas à la fermeture de
+// l'onglet, via sessionStorage plutôt que localStorage.
+export function setSession(session, remember = rememberSession) {
+  rememberSession = remember;
   memoryAccessToken = session.accessToken ?? null;
-  window.localStorage.setItem(SESSION_KEY, JSON.stringify({ utilisateur: session.utilisateur }));
+  const value = JSON.stringify({ utilisateur: session.utilisateur });
+  if (remember) {
+    window.localStorage.setItem(SESSION_KEY, value);
+    window.sessionStorage?.removeItem(SESSION_KEY);
+  } else {
+    window.sessionStorage.setItem(SESSION_KEY, value);
+    window.localStorage.removeItem(SESSION_KEY);
+  }
 }
 
 export function clearSession() {
   memoryAccessToken = null;
   window.localStorage.removeItem(SESSION_KEY);
+  window.sessionStorage?.removeItem(SESSION_KEY);
 }
 
 async function renewSession() {
@@ -91,6 +107,9 @@ export async function apiRequest(path, { method = "GET", body, retry = true } = 
     const error = new Error(payload.erreur || `Erreur HTTP ${response.status}`);
     error.code = payload.code;
     error.status = response.status;
+    // Porté par certaines erreurs métier (ex. ATTRIBUTION_CONFLIT, voir backend/src/utils/http-error.js)
+    // pour que l'appelant construise un message précis sans reparser le texte de l'erreur.
+    error.details = payload.details;
     throw error;
   }
   return payload;

@@ -148,6 +148,12 @@ button:disabled { cursor: wait; opacity: .65; }
 .panel-title { display: flex; align-items: center; gap: 11px; margin-bottom: 13px; }
 .panel-title h2 { margin: 0; }
 .page-heading-right { display: flex; align-items: center; gap: 14px; }
+/* Titre de sous-section dans le contenu d'une page (ex. "Tarif par tronçon" sous "Lignes & repères") :
+   PageHeading est réservée au titre PRINCIPAL de la page, porté dans la topbar — une page n'en affiche
+   qu'une seule à la fois (voir admin-ui.tsx, PageHeading). */
+.section-heading { margin: 34px 0 20px; }
+.section-heading h2 { margin: 6px 0 8px; color: var(--ink); font-size: 20px; font-weight: 600; }
+.section-heading-with-action { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
 .count-pill { padding: 4px 8px; color: #3a4a78; background: #eef1f8; border-radius: 20px; font-size: 10px; font-weight: 700; }
 .two-column { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(290px, .8fr); gap: 18px; align-items: start; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px 18px; align-items: end; }
@@ -187,6 +193,9 @@ tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: #fafbfd; }
 td strong { color: var(--ink); font-weight: 700; }
 .table-sub { display: block; margin-top: 4px; color: var(--quiet); font-size: 10px; }
+/* Avatar + nom dans une cellule de tableau (page Équipe, maquette) : réutilise .avatar (voir plus bas
+   pour sa teinte, remise à un bleu clair dans .admin-shell). */
+.table-person { display: flex; align-items: center; gap: 10px; }
 .row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 5px; white-space: nowrap; }
 .row-actions .button { min-height: 34px; padding: 0 9px; font-size: 10px; }
 .status { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 20px; font-size: 10px; font-weight: 700; white-space: nowrap; }
@@ -264,6 +273,10 @@ td strong { color: var(--ink); font-weight: 700; }
 .pagination { display: flex; justify-content: center; align-items: center; gap: 14px; padding-top: 16px; color: var(--quiet); font-size: 10px; }
 .detail-overlay { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(8, 22, 64, .5); }
 .detail-dialog { width: min(100%, 620px); max-height: 90vh; overflow-y: auto; padding: 24px; border-radius: 12px; background: #fff; box-shadow: 0 20px 70px rgba(0,0,0,.2); }
+/* Formulaire à deux colonnes dans une boîte modale (ex. Lignes + simulateur de prix) : voir FormDialog,
+   admin-ui.tsx. */
+.detail-dialog-wide { width: min(100%, 920px); }
+.detail-dialog-wide .two-column { margin: 0; }
 .detail-dialog .panel-title { justify-content: space-between; }
 .detail-dialog .panel-title h2 { margin: 0; }
 .detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
@@ -275,16 +288,109 @@ td strong { color: var(--ink); font-weight: 700; }
 .navbar { display: flex; align-items: center; padding: 16px clamp(22px, 4vw, 58px); background: #fff; border-bottom: 1px solid var(--line); }
 .navbar-logo { height: 32px; width: auto; display: block; }
 
-.login-screen { min-height: 100vh; display: flex; flex-direction: column; background: var(--navy); }
-.login-screen-body { flex: 1; display: grid; place-items: center; position: relative; overflow: hidden; padding: 24px; }
-.login-decoration { position: absolute; width: 700px; height: 700px; right: -200px; bottom: -450px; border: 1px solid rgba(222, 230, 245, .12); border-radius: 50%; box-shadow: 0 0 0 55px rgba(222,230,245,.03), 0 0 0 120px rgba(222,230,245,.025); }
-.login-card { z-index: 1; width: min(100%, 430px); padding: 38px 40px 32px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 25px 70px rgba(3, 10, 30, .22); }
-.login-card h1 { margin: 9px 0; color: var(--ink); font-size: 29px; font-family: var(--font-source-serif), Georgia, "Times New Roman", serif; }
-.login-card > .muted { margin: 0 0 22px; font-size: 11px; }
-.login-card .form-stack { gap: 15px; }
-.login-card .button { width: 100%; height: 42px; margin-top: 5px; }
-.login-footnote { margin: 21px 0 0; padding-top: 15px; border-top: 1px solid var(--line); color: var(--quiet); text-align: center; font-size: 10px; }
+.login-screen { min-height: 100vh; display: flex; background: #fff; }
+.login-aside {
+  position: relative;
+  z-index: 0;
+  flex: 0 0 44%;
+  max-width: 560px;
+  min-width: 380px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 34px;
+  padding: 40px 46px 30px;
+  color: #fff;
+  background: linear-gradient(165deg, var(--navy) 0%, var(--navy-dark) 100%);
+}
+.login-aside::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(520px 420px at 88% 12%, rgba(61, 220, 151, .16), transparent 60%),
+    radial-gradient(480px 480px at 8% 102%, rgba(255, 198, 43, .12), transparent 55%);
+}
+.login-aside-decor { position: absolute; z-index: -1; width: 620px; height: 620px; right: -220px; bottom: -380px; border: 1px solid rgba(222, 230, 245, .12); border-radius: 50%; box-shadow: 0 0 0 50px rgba(222,230,245,.03), 0 0 0 110px rgba(222,230,245,.025); }
+.login-brand { position: relative; display: flex; align-items: center; gap: 10px; }
+.login-brand-mark { height: 30px; width: auto; display: block; }
+.login-brand span { font-size: 20px; font-weight: 800; letter-spacing: -.01em; }
+.login-aside-content { position: relative; }
+.login-aside-content h1 { margin: 0 0 14px; color: #fff; font-weight: 800; font-size: clamp(24px, 2.4vw, 32px); line-height: 1.3; letter-spacing: -.01em; }
+.login-aside-content > p { margin: 0 0 32px; color: #aab4d8; font-size: 13px; line-height: 1.6; }
+.login-features { display: grid; gap: 17px; margin: 0; padding: 0; list-style: none; }
+.login-feature { display: flex; align-items: center; gap: 13px; color: #fff; font-size: 12.5px; font-weight: 700; }
+.login-feature-icon { flex: 0 0 auto; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; color: var(--navy-dark); background: var(--gold); }
+.login-aside-footer { position: relative; margin: 0; color: #8b96c2; font-size: 11px; }
+
+.login-main { min-height: 100vh; flex: 1; display: flex; flex-direction: column; }
+.login-main-body { flex: 1; display: flex; align-items: center; justify-content: center; padding: 40px 24px; }
+.login-form-wrap {
+  width: 100%;
+  max-width: 400px;
+  padding: 36px 38px 30px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 18px 50px rgba(8, 22, 64, .09);
+}
+.login-form-wrap h1 { margin: 0 0 6px; color: var(--ink); font-weight: 700; font-size: 31px; font-family: var(--font-source-serif), Georgia, "Times New Roman", serif; }
+.login-form-wrap > .muted { margin: 0 0 26px; font-size: 12px; }
+.login-form-wrap .form-stack { gap: 16px; }
+.password-input { position: relative; }
+.password-input input { padding-right: 40px; }
+.password-toggle { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; color: var(--quiet); background: transparent; }
+.password-toggle:hover { color: var(--ink); background: #f1f3f8; }
+.login-options { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.switch { display: inline-flex; align-items: center; gap: 9px; }
+/* Masqué visuellement (et non display:none) pour que le clic/focus clavier sur le vrai <input>
+   continue de fonctionner ; c'est lui qui pilote .switch-track via le sélecteur :checked + . */
+.switch-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.switch-track { position: relative; width: 34px; height: 20px; flex: 0 0 auto; border-radius: 20px; background: #d8dde8; transition: background .15s; }
+.switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s; }
+.switch-input:checked + .switch-track { background: var(--mint); }
+.switch-input:checked + .switch-track::after { transform: translateX(14px); }
+.switch-text { color: var(--quiet); font-size: 11px; font-weight: 600; }
+.text-link { padding: 0; border: 0; background: transparent; color: var(--action-blue); font-size: 11px; font-weight: 700; }
+.text-link:hover { color: var(--action-blue-dark); text-decoration: underline; }
+.login-help-note { margin: -4px 0 0; padding: 11px 13px; border-radius: 7px; color: #30406b; background: #eef3ff; font-size: 10.5px; line-height: 1.55; }
+.login-form-wrap .button-primary { width: 100%; height: 46px; margin-top: 4px; border-radius: 10px; border-bottom: 3px solid var(--gold-dark); color: var(--navy-dark); background: var(--gold); font-size: 12px; font-weight: 800; }
+.login-form-wrap .button-primary:hover:not(:disabled) { background: #ffdb1a; }
+.login-footnote { margin: 22px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--quiet); text-align: center; font-size: 10.5px; line-height: 1.6; }
+.login-receiver-note { display: flex; align-items: flex-start; gap: 11px; margin-top: 16px; padding: 13px 14px; border-radius: 10px; color: #30406b; background: #eef3ff; }
+.login-receiver-icon { flex: 0 0 auto; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--action-blue); background: #dbe6ff; }
+.login-receiver-note strong { display: block; color: var(--ink); font-size: 12px; }
+.login-receiver-note p { margin: 2px 0 0; font-size: 11px; line-height: 1.5; }
+.login-main-footer { padding: 0 24px 24px; color: var(--quiet); text-align: center; font-size: 10px; }
 .loading-screen { display: grid; min-height: 100vh; place-items: center; color: #5c6878; }
+
+@media (max-width: 880px) {
+  .login-screen { flex-direction: column; }
+  .login-aside {
+    flex: 0 0 auto;
+    max-width: none;
+    min-width: 0;
+    width: 100%;
+    align-items: center;
+    gap: 14px;
+    padding: 32px 24px 30px;
+    text-align: center;
+  }
+  .login-aside::before { display: none; }
+  .login-aside-decor { display: none; }
+  .login-brand { justify-content: center; }
+  .login-aside-content > p, .login-features, .login-aside-footer { display: none; }
+  .login-aside-content h1 { margin: 0; font-size: 21px; }
+  .login-main {
+    margin-top: -16px;
+    border-radius: 20px 20px 0 0;
+    background: #fff;
+    box-shadow: 0 -8px 24px rgba(8, 22, 64, .08);
+  }
+  .login-main-body { padding: 26px 16px; }
+  .login-form-wrap { padding: 27px 22px 24px; }
+}
 
 @media (max-width: 1100px) {
   .sidebar { width: 220px; min-width: 220px; }
@@ -347,10 +453,263 @@ td strong { color: var(--ink); font-weight: 700; }
   .revenue-row { grid-template-columns: 76px minmax(30px, 1fr); gap: 8px; }
   .revenue-amount { grid-column: 2; justify-self: end; }
   .revenue-track { grid-column: 2; grid-row: 1; }
-  .login-card { padding: 29px 23px 25px; }
+  .login-main-body { padding: 32px 18px; }
   .detail-dialog { padding: 18px 14px; }
   .detail-grid { grid-template-columns: 1fr; gap: 7px; }
   .detail-wide { grid-column: auto; }
+}
+
+/* ============================================================================================
+   NOUVELLE IDENTITÉ VISUELLE — espace transporteur/gestionnaire/contrôleur (section 6 du cahier
+   des charges Équipe/Dashboard). Toutes les règles ci-dessous sont scopées sous .admin-shell : les
+   custom properties sont redéfinies seulement à l'intérieur de ce conteneur (cascade CSS), si bien
+   que l'app receveur et les écrans de connexion plus bas dans ce fichier — qui lisent les MÊMES noms
+   de variables mais vivent dans un autre sous-arbre du DOM — gardent leurs valeurs de :root et ne
+   sont donc jamais affectés par cette refonte.
+   ============================================================================================ */
+.admin-shell {
+  --navy: #0B3A82;
+  --navy-dark: #082a61;
+  --gold: #FFD400;
+  --gold-dark: #E0B400;
+  --mint: #0F8A2F;
+  --mint-dark: #0b6b24;
+  --action-blue: var(--gold);
+  --action-blue-dark: var(--gold-dark);
+  --red: #DC2626;
+  --positive-text: #0b6b24;
+  --negative-text: #b91c1c;
+  --ink: #111827;
+  --muted: #6B7280;
+  --quiet: #374151;
+  --line: #E3E6EE;
+  --bg-light: #F2F4F8;
+  --card-shadow: #D9DEE8;
+  /* Plus de police serif dans ce shell : chaque règle qui utilisait --font-source-serif passe à
+     Inter (poids 500–800) sans avoir à réécrire chacune d'elles individuellement. */
+  --font-source-serif: var(--font-inter);
+  background: var(--bg-light);
+}
+
+/* Cartes et boutons : rayon 20, ombre pleine décalée de 4 px, boutons principaux jaunes à liseré bas,
+   secondaires blancs à bordure bleue. */
+.admin-shell .panel { border: none; border-radius: 20px; box-shadow: 4px 4px 0 var(--card-shadow); }
+.admin-shell .button { border-radius: 10px; font-weight: 700; }
+.admin-shell .button-primary { color: var(--navy-dark); background: var(--gold); border-bottom: 3px solid var(--gold-dark); font-weight: 800; }
+.admin-shell .button-primary:hover:not(:disabled) { background: #ffdb1a; }
+.admin-shell .button-quiet { border: 2px solid var(--navy); color: var(--navy); background: #fff; font-weight: 700; }
+.admin-shell .button-quiet:hover:not(:disabled) { background: #EAF1FF; }
+.admin-shell .status-active { background: #E7F6EC; }
+.admin-shell .status-inactive { background: #FDE8E8; }
+.admin-shell .status-neutral { color: var(--quiet); background: #EEF0F4; }
+.admin-shell .status-neutral::before { background: #9AA3B2; }
+.admin-shell .count-pill { color: var(--navy); background: #EAF1FF; }
+.admin-shell .code-pill { color: var(--navy); background: #EAF1FF; }
+
+/* Sidebar : même structure que les autres pages admin, nouvelle palette + icônes + pastille jaune. */
+.admin-shell .sidebar { background: var(--navy); }
+.admin-shell .nav-icon { display: inline-flex; width: 20px; flex: 0 0 auto; align-items: center; justify-content: center; color: inherit; }
+.admin-shell .nav-item { gap: 10px; font-size: 12.5px; font-weight: 600; }
+.admin-shell .nav-item.active { background: var(--gold); color: var(--navy-dark); font-weight: 800; }
+.admin-shell .nav-item.active .nav-icon { color: var(--navy-dark); }
+.admin-shell .nav-active-mark { display: none; }
+.admin-shell .nav-subitem.active { background: var(--gold); color: var(--navy-dark); font-weight: 800; }
+.admin-shell .online-indicator i { background: var(--mint); }
+
+/* Barre du haut : pas de logo/fil d'Ariane (section 6, maquette) — chaque page porte déjà son propre
+   titre (PageHeading). Sur le tableau de bord, la salutation est portée ici (voir .topbar-page-header,
+   remplie par un portail depuis DashboardTransporteur) pour former UNE seule bande d'en-tête avec
+   l'avatar, au lieu de défiler avec le reste du contenu ; les autres pages laissent ce nœud vide et la
+   barre se réduit alors à l'avatar seul, à droite. */
+.admin-shell .topbar { height: auto; min-height: 64px; padding: 26px clamp(22px, 4vw, 58px) 0; border-bottom: 0; background: #fff; justify-content: space-between; align-items: center; gap: 16px; }
+.admin-shell .page-content { padding-top: 14px; }
+.admin-shell .topbar-page-header { flex: 1; min-width: 0; }
+.admin-shell .topbar-right { gap: 0; }
+/* Même teinte claire que l'avatar de la sidebar (voir .admin-shell .avatar plus bas), juste agrandi
+   pour rester lisible seul dans la barre du haut (maquette : avatar nettement visible, pas discret). */
+.admin-shell .topbar-avatar { width: 38px; height: 38px; border: 0; cursor: pointer; flex: 0 0 auto; font-size: 13px; }
+.admin-shell .topbar-avatar:hover { filter: brightness(.94); }
+/* Avatar : la teinte mint héritée de l'ancien design (#d7f7e7) devient un bleu clair cohérent avec la
+   nouvelle identité (maquette : cercle bleu très clair, initiales en bleu marine). */
+.admin-shell .avatar { background: #EAF1FF; }
+
+/* Titre de page + bouton d'action portés dans la topbar (voir PageHeading, admin-ui.tsx) : même format
+   partout dans l'app (section 6), pas de eyebrow/description/lettrine ici — juste le titre et l'action,
+   comme la salutation du tableau de bord. */
+.admin-shell .page-heading-topbar { margin: 0; gap: 14px; }
+.admin-shell .page-heading-topbar-titles { min-width: 0; }
+.admin-shell .topbar-breadcrumb { margin: 0 0 2px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.admin-shell .page-heading-topbar h1 { margin: 0; font-size: clamp(20px, 2.2vw, 26px); font-weight: 800; letter-spacing: -0.01em; color: var(--navy); }
+
+/* Barre d'onglets mobile (< 1024 px, section 4) : 5 entrées fixes au plus (4 pages + "Plus"), masquée
+   sur desktop. Remplace l'usage principal du tiroir latéral sur mobile, qui reste accessible via le
+   menu hamburger de la barre du haut pour les pages secondaires (comportement inchangé). */
+.mobile-tabbar { display: none; }
+.admin-shell .mobile-tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  display: none; justify-content: space-around; align-items: stretch;
+  height: 60px; padding-bottom: env(safe-area-inset-bottom, 0);
+  background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(11,58,130,.08);
+}
+.admin-shell .mobile-tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: transparent; color: var(--muted); font-size: 10px; font-weight: 700; }
+.admin-shell .mobile-tab.active { color: var(--navy); }
+.admin-shell .mobile-tab.active svg { filter: none; }
+.admin-shell .mobile-sheet-backdrop { position: fixed; inset: 0; z-index: 45; background: rgba(8,22,64,.45); }
+.admin-shell .mobile-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 46; padding: 10px 14px calc(16px + env(safe-area-inset-bottom, 0)); border-radius: 18px 18px 0 0; background: #fff; box-shadow: 0 -10px 30px rgba(0,0,0,.2); }
+.admin-shell .mobile-sheet-handle { display: block; width: 40px; height: 4px; margin: 4px auto 12px; border-radius: 4px; background: var(--line); }
+.admin-shell .mobile-sheet-item { display: block; width: 100%; padding: 13px 6px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--ink); text-align: left; font-size: 13px; font-weight: 600; }
+.admin-shell .mobile-sheet-item:first-of-type { border-top: 0; }
+.admin-shell .mobile-sheet-logout { color: var(--negative-text); }
+
+@media (max-width: 1023px) {
+  .admin-shell .mobile-tabbar { display: flex; }
+  .admin-shell .page-content { padding-bottom: 76px; }
+  .admin-shell .topbar { padding: 16px 16px 0; min-height: 0; }
+  .admin-shell .page-heading-topbar { flex-wrap: wrap; row-gap: 10px; }
+  .admin-shell .page-heading-topbar h1 { font-size: 19px; }
+}
+
+/* ============================= Page Équipe (chauffeurs / receveurs / …) ============================= */
+.admin-shell .equipe-tabs { display: flex; gap: 28px; margin: 0 0 22px; border-bottom: 1px solid var(--line); }
+.admin-shell .equipe-tab { display: inline-flex; align-items: center; gap: 8px; padding: 0 2px 14px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--muted); font-size: 15px; font-weight: 700; }
+.admin-shell .equipe-tab.active { border-bottom-color: var(--gold); color: var(--navy); }
+.admin-shell .equipe-tab-count { padding: 1px 8px; border-radius: 10px; color: var(--muted); background: #EEF0F4; font-size: 11px; font-weight: 700; }
+.admin-shell .equipe-tab.active .equipe-tab-count { color: var(--navy); background: #EAF1FF; }
+@media (max-width: 1023px) {
+  .admin-shell .equipe-tabs { gap: 0; padding: 4px; border: 0; border-radius: 12px; background: #EAEDF3; }
+  .admin-shell .equipe-tab { flex: 1; justify-content: center; padding: 9px 4px; border-radius: 9px; border-bottom: 0; font-size: 12px; }
+  .admin-shell .equipe-tab.active { background: #fff; box-shadow: 0 2px 6px rgba(11,58,130,.12); }
+}
+.admin-shell .equipe-filterbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.admin-shell .status-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-shell .status-filter-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 20px; color: var(--quiet); background: #fff; font-size: 12px; font-weight: 700; }
+/* Puce active : fond bleu marine plein, texte blanc (maquette), pas le bleu clair utilisé ailleurs pour
+   un état actif plus discret (onglets de recherche, filtres de tarif…). */
+.admin-shell .status-filter-chip.active { border-color: var(--navy); color: #fff; background: var(--navy); }
+.admin-shell .status-filter-count { padding: 1px 7px; border-radius: 10px; color: var(--quiet); background: #EEF0F4; font-size: 11px; }
+.admin-shell .status-filter-chip.active .status-filter-count { background: rgba(255,255,255,.18); color: #fff; }
+.admin-shell .equipe-search { display: flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid var(--line); border-radius: 20px; color: var(--muted); background: #fff; }
+.admin-shell .equipe-search input { min-width: 200px; height: 40px; border: 0; outline: none; font-size: 12px; }
+
+/* Bus attribué dans une ligne de tableau (icône + désignation + code), et l'action "Attribuer" quand il
+   n'y en a pas : un <select> natif stylé en simple lien bleu gras (accessible, sans rouvrir une
+   dépendance de librairie de menu pour un seul usage). */
+.admin-shell .bus-chip-display { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+.admin-shell .bus-chip-display svg { color: var(--muted); }
+.admin-shell .attribuer-select {
+  appearance: none; margin-left: 8px; padding: 0; border: 0; background: transparent;
+  color: var(--navy); font-size: 12px; font-weight: 800; cursor: pointer;
+}
+.admin-shell .attribuer-select:hover { text-decoration: underline; }
+.admin-shell .changer-bus-select { border: 1px solid var(--line); border-radius: 14px; padding: 4px 8px; font-size: 11px; color: var(--quiet); background: #fff; }
+
+/* Menu « ⋯ » en bout de ligne (RowMenu, admin-ui.tsx) : <details>/<summary>, popover ancré à droite. */
+.admin-shell .row-menu { position: relative; display: inline-block; }
+.admin-shell .row-menu > summary { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: var(--quiet); list-style: none; cursor: pointer; }
+.admin-shell .row-menu > summary::-webkit-details-marker { display: none; }
+.admin-shell .row-menu > summary:hover { background: #EEF0F4; }
+.admin-shell .row-menu[open] > summary { background: #EAF1FF; color: var(--navy); }
+.admin-shell .row-menu-list { position: absolute; top: calc(100% + 4px); right: 0; z-index: 10; min-width: 190px; padding: 6px; border-radius: 12px; background: #fff; box-shadow: 0 10px 30px rgba(11,58,130,.18); }
+.admin-shell .row-menu-item { display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); text-align: left; font-size: 12px; font-weight: 600; }
+.admin-shell .row-menu-item:hover { background: #F2F4F8; }
+.admin-shell .row-menu-item-danger { color: var(--negative-text); }
+
+/* Fenêtre de confirmation de remplacement : avant/avant-après en deux colonnes, "bottom sheet" plein
+   largeur sur mobile (section 4). */
+.admin-shell .replace-dialog { max-width: 520px; }
+.admin-shell .replace-handle { display: none; }
+.admin-shell .replace-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+.admin-shell .replace-col { padding: 14px; border-radius: 12px; background: #F6F7FB; }
+.admin-shell .replace-col-label { display: block; margin-bottom: 8px; color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .1em; }
+.admin-shell .replace-col p { margin: 0 0 8px; font-size: 12px; color: var(--quiet); }
+.admin-shell .replace-col p:last-child { margin-bottom: 0; }
+@media (max-width: 640px) {
+  .admin-shell .replace-overlay { align-items: flex-end; padding: 0; }
+  .admin-shell .replace-dialog { width: 100%; max-width: none; border-radius: 18px 18px 0 0; }
+  .admin-shell .replace-handle { display: block; width: 40px; height: 4px; margin: 0 auto 14px; border-radius: 4px; background: var(--line); }
+  .admin-shell .replace-grid { grid-template-columns: 1fr; }
+}
+
+/* ============================= Tableau de bord transporteur ============================= */
+.admin-shell .db-shell { display: grid; gap: 18px; }
+.admin-shell .db-greeting { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.admin-shell .db-date { margin: 0 0 4px; color: var(--muted); font-size: 12px; text-transform: capitalize; }
+.admin-shell .db-greeting h1 { margin: 0; color: var(--navy); font-size: clamp(22px, 2.6vw, 28px); font-weight: 800; }
+.admin-shell .sync-pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 20px; font-size: 11px; font-weight: 700; }
+.admin-shell .sync-pill i { width: 7px; height: 7px; border-radius: 50%; }
+.admin-shell .sync-pill.sync-recent { color: var(--mint-dark); background: #E7F6EC; }
+.admin-shell .sync-pill.sync-recent i { background: var(--mint); }
+.admin-shell .sync-pill.sync-stale { color: #92620a; background: #FFF3D4; }
+.admin-shell .sync-pill.sync-stale i { background: #E0A62B; }
+
+.admin-shell .db-kpis { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 14px; }
+.admin-shell .db-kpi { display: flex; flex-direction: column; gap: 4px; padding: 18px; }
+.admin-shell .db-kpi-highlight { background: var(--navy); }
+.admin-shell .db-kpi-highlight .db-kpi-label, .admin-shell .db-kpi-highlight .db-kpi-note { color: #C9D6EE; }
+.admin-shell .db-kpi-highlight .db-kpi-value { color: #fff; }
+.admin-shell .db-kpi-highlight .db-kpi-icon { background: rgba(255,255,255,.14); color: #fff; }
+.admin-shell .db-kpi-icon { width: 34px; height: 34px; display: grid; place-items: center; margin-bottom: 4px; border-radius: 10px; color: var(--navy); background: #EAF1FF; }
+.admin-shell .db-kpi-label { color: var(--muted); font-size: 11px; font-weight: 700; }
+.admin-shell .db-kpi-value { font-size: clamp(18px, 2vw, 24px); font-weight: 800; color: var(--ink); }
+.admin-shell .db-kpi-note { color: var(--muted); font-size: 10.5px; }
+.admin-shell .db-kpi-trend { font-size: 10.5px; font-weight: 700; }
+.admin-shell .db-kpi-trend.positive { color: #BFE8CC; }
+.admin-shell .db-kpi-trend.negative { color: #F5B8B8; }
+
+.admin-shell .db-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.admin-shell .db-panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+.admin-shell .db-panel-head h2 { margin: 0 0 2px; font-size: 15px; }
+.admin-shell .period-tabs { display: flex; gap: 6px; padding: 3px; border-radius: 20px; background: #EEF1F8; }
+.admin-shell .period-tab { padding: 6px 12px; border: 0; border-radius: 16px; color: var(--quiet); background: transparent; font-size: 10.5px; font-weight: 700; }
+.admin-shell .period-tab.active { color: var(--navy); background: #fff; box-shadow: 0 1px 4px rgba(11,58,130,.18); }
+.admin-shell .db-chart-svg { width: 100%; height: 150px; }
+.admin-shell .db-chart-area { fill: color-mix(in srgb, var(--navy) 10%, transparent); stroke: none; }
+.admin-shell .db-chart-line { fill: none; stroke: var(--navy); stroke-width: .9; vector-effect: non-scaling-stroke; }
+.admin-shell .db-chart-dot { fill: var(--gold); stroke: var(--navy); stroke-width: .6; vector-effect: non-scaling-stroke; }
+.admin-shell .db-chart-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 10px; }
+
+.admin-shell .db-topbus-list { display: grid; gap: 14px; }
+.admin-shell .db-topbus-row { display: grid; grid-template-columns: 22px minmax(0,1fr) auto; align-items: center; gap: 10px; }
+.admin-shell .db-topbus-rank { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--navy-dark); background: var(--gold); font-size: 11px; font-weight: 800; }
+.admin-shell .db-topbus-info { display: grid; gap: 2px; min-width: 0; }
+.admin-shell .db-topbus-info strong { font-size: 12px; }
+.admin-shell .db-topbus-info small { color: var(--muted); font-size: 10.5px; }
+.admin-shell .db-topbus-track { height: 5px; margin-top: 2px; border-radius: 6px; background: #EEF1F8; }
+.admin-shell .db-topbus-track span { display: block; height: 100%; border-radius: inherit; background: var(--navy); }
+.admin-shell .db-topbus-amount { white-space: nowrap; font-size: 12px; color: var(--ink); }
+
+.admin-shell .db-activity-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; }
+.admin-shell .db-activity-item { display: grid; grid-template-columns: 9px minmax(0,1fr) auto; align-items: start; gap: 10px; }
+.admin-shell .db-activity-dot { width: 9px; height: 9px; margin-top: 4px; border-radius: 50%; }
+.admin-shell .dot-green { background: var(--mint); }
+.admin-shell .dot-blue { background: var(--navy); }
+.admin-shell .dot-orange { background: #F59E0B; }
+.admin-shell .db-activity-body { display: grid; gap: 2px; min-width: 0; }
+.admin-shell .db-activity-body strong { font-size: 12px; }
+.admin-shell .db-activity-body small { color: var(--muted); font-size: 10.5px; }
+.admin-shell .db-activity-time { color: var(--muted); font-size: 10px; white-space: nowrap; }
+.admin-shell .ecart-pill { padding: 3px 9px; border-radius: 12px; font-size: 10px; font-weight: 800; white-space: nowrap; }
+.admin-shell .ecart-pill.positive { color: var(--mint-dark); background: #E7F6EC; }
+.admin-shell .ecart-pill.negative { color: var(--negative-text); background: #FDE8E8; }
+
+.admin-shell .db-donut-panel { display: flex; align-items: center; gap: 22px; }
+.admin-shell .db-donut-wrap { position: relative; flex: 0 0 auto; width: 120px; height: 120px; }
+.admin-shell .db-donut { width: 100%; height: 100%; }
+.admin-shell .db-donut-track { fill: none; stroke: #EEF1F8; stroke-width: 6; }
+.admin-shell .db-donut-center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; font-size: 11px; color: var(--ink); padding: 0 10px; }
+.admin-shell .db-donut-legend { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; flex: 1; min-width: 0; }
+.admin-shell .db-donut-legend li { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--quiet); }
+.admin-shell .db-donut-legend i { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+.admin-shell .db-donut-legend span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-shell .db-donut-legend strong { color: var(--ink); }
+
+.admin-shell .db-quickactions { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+
+@media (max-width: 1023px) {
+  .admin-shell .db-kpis { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .admin-shell .db-grid { grid-template-columns: 1fr; }
+  .admin-shell .db-quickactions { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .admin-shell .db-donut-panel { flex-direction: column; align-items: stretch; }
 }
 
 .receiver-screen { min-height: 100vh; padding: 18px 14px 36px; background: var(--bg-light); }
