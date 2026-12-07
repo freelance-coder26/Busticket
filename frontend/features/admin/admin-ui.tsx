@@ -200,6 +200,51 @@ export function Field({
   );
 }
 
+function EyeIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 12c1.8-4 5.6-7 10-7s8.2 3 10 7c-1.8 4-5.6 7-10 7s-8.2-3-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function EyeOffIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 3l18 18" />
+      <path d="M10.6 10.6a2.5 2.5 0 0 0 3.5 3.5" />
+      <path d="M6.3 6.6C4 8.2 2.4 10.2 2 12c.9 2.9 4.9 7.3 10 7.3 1.8 0 3.4-.5 4.8-1.3M12 4.7c5.1 0 9.1 4.4 10 7.3-.3 1-.9 2.1-1.8 3.2" />
+    </svg>
+  );
+}
+
+// Même rôle que Field, avec un bouton œil pour afficher/masquer la saisie : partagé plutôt que
+// dupliqué, pour que toute page qui saisit un mot de passe (connexion, changement obligatoire...)
+// en bénéficie de la même façon — une faute de frappe y est plus coûteuse qu'ailleurs.
+export function PasswordField({
+  label,
+  ...props
+}: React.InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <div className="password-input">
+        <input {...props} type={visible ? "text" : "password"} />
+        <button
+          type="button"
+          className="password-toggle"
+          onClick={() => setVisible((value) => !value)}
+          aria-label={visible ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+        >
+          {visible ? <EyeOffIcon /> : <EyeIcon />}
+        </button>
+      </div>
+    </label>
+  );
+}
+
 export function SelectField({
   label,
   children,
@@ -346,8 +391,22 @@ const FOCUSABLE_SELECTOR = 'button, [href], input, select, textarea, [tabindex]:
 
 // Piège le focus dans la boîte de dialogue tant qu'elle est montée, ferme sur Échap,
 // et rend le focus à l'élément précédemment actif à la fermeture.
-export function useDialogFocusTrap<T extends HTMLElement>(onClose: () => void) {
+export function useDialogFocusTrap<T extends HTMLElement>(onClose: () => void, options?: { closeOnEscape?: boolean }) {
   const containerRef = useRef<T | null>(null);
+  const closeOnEscape = options?.closeOnEscape ?? true;
+  // onClose est presque toujours une fonction recréée à chaque rendu de l'appelant (ex.
+  // onClose={() => { setShow(false); ... }}) : si l'effet ci-dessous en dépendait, il se relançait à
+  // chaque frappe dans un champ du formulaire (puisque taper fait re-rendre le parent), et sa première
+  // ligne vole alors le focus pour le remettre sur le premier champ — précisément le bug « le focus
+  // sort du champ à chaque lettre tapée ». Des refs gardent toujours la dernière valeur sans jamais
+  // relancer l'effet, qui ne doit s'exécuter qu'au montage/démontage de la boîte de dialogue.
+  const onCloseRef = useRef(onClose);
+  const closeOnEscapeRef = useRef(closeOnEscape);
+  // Écrit après le rendu (jamais pendant), comme l'exige React : un ref n'est pas une valeur de rendu.
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    closeOnEscapeRef.current = closeOnEscape;
+  }, [onClose, closeOnEscape]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -362,7 +421,7 @@ export function useDialogFocusTrap<T extends HTMLElement>(onClose: () => void) {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.stopPropagation();
-        onClose();
+        if (closeOnEscapeRef.current) onCloseRef.current();
         return;
       }
       if (event.key !== "Tab") return;
@@ -384,7 +443,8 @@ export function useDialogFocusTrap<T extends HTMLElement>(onClose: () => void) {
       container.removeEventListener("keydown", handleKeyDown);
       previouslyFocused?.focus();
     };
-  }, [onClose]);
+    // Montage/démontage uniquement (voir le commentaire plus haut sur onCloseRef/closeOnEscapeRef).
+  }, []);
 
   return containerRef;
 }
@@ -425,7 +485,9 @@ function groupePourAffichage(valeur: string): string {
 }
 
 function InfoDialogBody({ request, onClose }: { request: InfoRequest; onClose: () => void }) {
-  const dialogRef = useDialogFocusTrap<HTMLElement>(onClose);
+  // Un mot de passe généré n'est jamais réaffiché par le serveur : contrairement aux autres boîtes de
+  // dialogue, ni Échap ni un clic en dehors ne doivent pouvoir la fermer par accident, seul le bouton l'autorise.
+  const dialogRef = useDialogFocusTrap<HTMLElement>(onClose, { closeOnEscape: !request.password });
   const [copie, setCopie] = useState(false);
 
   async function copierMotDePasse() {
@@ -439,7 +501,7 @@ function InfoDialogBody({ request, onClose }: { request: InfoRequest; onClose: (
   }
 
   return (
-    <div className="detail-overlay" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="detail-overlay" role="presentation" onClick={(event) => { if (event.target === event.currentTarget && !request.password) onClose(); }}>
       <section ref={dialogRef} tabIndex={-1} className="detail-dialog" role="alertdialog" aria-modal="true" aria-labelledby="info-dialog-title">
         <p id="info-dialog-title" style={{ whiteSpace: "pre-line" }}>{request.message}</p>
         {request.password && (
@@ -476,6 +538,7 @@ function PromptDialogBody({ request, onClose }: { request: PromptRequest; onClos
         <p id="prompt-dialog-title">{request.message}</p>
         <Field
           label=""
+          aria-labelledby="prompt-dialog-title"
           type={request.inputType ?? "text"}
           value={value}
           onChange={(event) => setValue(event.target.value)}

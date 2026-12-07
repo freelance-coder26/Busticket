@@ -93,6 +93,7 @@ test("routes CRUD de resources.js : permissions, validations et contraintes", { 
       receveurId: receiverA.id, busId: bus.id, ligneId: line.id, sens: "ALLER",
     });
     assert.equal(serviceResponse.status, 201);
+    const service = (await serviceResponse.json()).service;
 
     const deleteBus = await request(`/bus/${bus.id}`, ownerToken, "DELETE");
     assert.equal(deleteBus.status, 409);
@@ -140,7 +141,8 @@ test("routes CRUD de resources.js : permissions, validations et contraintes", { 
     // Avec son bus attribué, le receveur ouvre un trajet avec seulement ligne + terminus (sens).
     const openedByReceiver = await request("/services", receiverBToken, "POST", { ligneId: line.id, sens: "RETOUR" });
     assert.equal(openedByReceiver.status, 201);
-    assert.equal((await openedByReceiver.json()).service.busId, secondBus.id);
+    const openedService = (await openedByReceiver.json()).service;
+    assert.equal(openedService.busId, secondBus.id);
 
     // Un deuxième trajet ne peut pas s'ouvrir sur le même bus/receveur tant que le premier est ouvert.
     const secondOpenSameReceiver = await request("/services", receiverBToken, "POST", { ligneId: line.id, sens: "ALLER" });
@@ -157,6 +159,37 @@ test("routes CRUD de resources.js : permissions, validations et contraintes", { 
     const busPage2Data = await busPage2.json();
     assert.equal(busPage2Data.bus.length, 1);
     assert.notEqual(busPage1Data.bus[0].id, busPage2Data.bus[0].id);
+
+    // GET /services est paginé comme /bus (même convention), et un receveur n'y voit jamais le
+    // service d'un autre receveur du même transporteur : à ce stade, receiverA et receiverB ont chacun
+    // un trajet ouvert (serviceResponse et openedByReceiver plus haut).
+    const servicesPage1 = await request("/services?page=1&limit=1", ownerToken);
+    const servicesPage1Data = await servicesPage1.json();
+    assert.equal(servicesPage1Data.total, 2);
+    assert.equal(servicesPage1Data.services.length, 1);
+    const servicesPage2 = await request("/services?page=2&limit=1", ownerToken);
+    const servicesPage2Data = await servicesPage2.json();
+    assert.equal(servicesPage2Data.services.length, 1);
+    assert.notEqual(servicesPage1Data.services[0].id, servicesPage2Data.services[0].id);
+
+    const receiverAToken = await login(receiverA);
+    const servicesForReceiverA = await request("/services", receiverAToken, "GET");
+    const receiverAServices = (await servicesForReceiverA.json()).services;
+    assert.ok(receiverAServices.every((service) => service.receveurId === receiverA.id));
+    assert.ok(!receiverAServices.some((service) => service.receveurId === receiverB.id));
+
+    // PATCH /services/:id (arrêt administratif) : succès une première fois, 409 explicite au second
+    // appui (double-clic), et un receveur ne peut pas terminer le trajet d'un autre receveur du même
+    // transporteur (serviceResponse appartient à receiverA, jamais à receiverB).
+    const terminate = await request(`/services/${service.id}`, ownerToken, "PATCH", { statut: "TERMINE" });
+    assert.equal(terminate.status, 200);
+    assert.equal((await terminate.json()).service.statut, "TERMINE");
+    const terminateAgain = await request(`/services/${service.id}`, ownerToken, "PATCH", { statut: "TERMINE" });
+    assert.equal(terminateAgain.status, 409);
+    assert.equal((await terminateAgain.json()).code, "SERVICE_TERMINE");
+    const terminateByWrongReceiver = await request(`/services/${openedService.id}`, receiverAToken, "PATCH", { statut: "TERMINE" });
+    assert.equal(terminateByWrongReceiver.status, 404);
+    assert.equal((await terminateByWrongReceiver.json()).code, "SERVICE_INTROUVABLE");
 
     // POST /tarifs est réservé au transporteur : un gestionnaire n'y a jamais accès (voir
     // backend/src/config/business.js, PERMISSIONS.tarifs), même s'il peut gérer bus/lignes/comptes.
@@ -179,9 +212,40 @@ test("routes CRUD de resources.js : permissions, validations et contraintes", { 
     const tariffs = (await tariffList.json()).tarifs;
     assert.equal(tariffs[0].montantGnf, 2500);
     assert.equal(tariffs[1].montantGnf, 1500);
+
+    // GET /ventes/:id suit la même règle d'isolation que /services : un receveur ne voit jamais la
+    // vente d'un autre receveur du même transporteur, le transporteur voit tout son tenant.
+    const device = (await firstDevice.json()).appareil;
+    const vente = await prisma.vente.create({
+      data: {
+        transporteurId: carrier.id,
+        clientVenteId: globalThis.crypto.randomUUID(),
+        numeroTicket: `TEST-${suffix}-0001`,
+        ligneNom: line.nom,
+        busCode: secondBus.code,
+        receveurNom: receiverB.nom,
+        serviceId: openedService.id,
+        receveurId: receiverB.id,
+        appareilId: device.id,
+        sens: "RETOUR",
+        troncons: 1,
+        prixUnitaireGnf: 2000,
+        montantGnf: 2000,
+        vendueAtClient: new Date(),
+      },
+    });
+    const saleForOwner = await request(`/ventes/${vente.id}`, ownerToken);
+    assert.equal(saleForOwner.status, 200);
+    assert.equal((await saleForOwner.json()).vente.id, vente.id);
+    const saleForOwnReceiver = await request(`/ventes/${vente.id}`, receiverBToken);
+    assert.equal(saleForOwnReceiver.status, 200);
+    const saleForOtherReceiver = await request(`/ventes/${vente.id}`, receiverAToken);
+    assert.equal(saleForOtherReceiver.status, 404);
+    assert.equal((await saleForOtherReceiver.json()).code, "VENTE_INTROUVABLE");
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     await prisma.$transaction([
+      prisma.vente.deleteMany({ where: { transporteurId: carrier.id } }),
       prisma.service.deleteMany({ where: { transporteurId: carrier.id } }),
       prisma.repere.deleteMany({ where: { transporteurId: carrier.id } }),
       prisma.ligne.deleteMany({ where: { transporteurId: carrier.id } }),

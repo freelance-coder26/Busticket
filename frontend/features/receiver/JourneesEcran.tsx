@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { formatGnf } from "../../../shared/admin-utils.js";
 import { dateAffichageConakry, heureAffichageConakry } from "./ticket/jour-conakry.js";
 import type { EtatJournee, RapportJournalier } from "./types";
@@ -15,6 +16,10 @@ export default function JourneesEcran({
   onVoirDernierRapport: () => void;
   onFermerRapport: () => void;
 }) {
+  // Une journée clôturée est figée définitivement (voir backend/src/services/journees.js) : un second
+  // appui explicite évite qu'un tap accidentel (téléphone en poche, bus qui bouge) la clôture sans le vouloir.
+  const [confirmationDemandee, setConfirmationDemandee] = useState(false);
+
   if (rapportAffiche) {
     return (
       <section className="receiver-card">
@@ -55,9 +60,19 @@ export default function JourneesEcran({
           <p className="muted">
             {etatJournee.trajetsEligibles} trajet(s) clôturé(s) en attente pour le {dateAffichageConakry(etatJournee.dateJour as string)}.
           </p>
-          <button className="button button-primary receiver-main-action" onClick={onCloturerJournee} disabled={loading}>
-            {loading ? "Clôture…" : "Clôturer la journée"}
-          </button>
+          {confirmationDemandee ? (
+            <>
+              <p className="receiver-empty">Cette clôture est définitive et ne peut pas être annulée ensuite. Confirmer ?</p>
+              <button className="button button-primary receiver-main-action" onClick={onCloturerJournee} disabled={loading}>
+                {loading ? "Clôture…" : "Confirmer la clôture de la journée"}
+              </button>
+              <button className="receiver-link" onClick={() => setConfirmationDemandee(false)} disabled={loading}>Annuler</button>
+            </>
+          ) : (
+            <button className="button button-primary receiver-main-action" onClick={() => setConfirmationDemandee(true)}>
+              Clôturer la journée
+            </button>
+          )}
         </>
       ) : (
         <p className="receiver-empty">{etatJournee?.raison ?? "Chargement…"}</p>

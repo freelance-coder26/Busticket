@@ -24,6 +24,9 @@ export default function HistoriqueEcran({
           <button className="receiver-link" onClick={() => onReprintSale(sale)} disabled={printerBusy || !printerConnected}>
             Réimprimer en DUPLICATA{sale.duplicateCount ? ` (${sale.duplicateCount})` : ""}
           </button>
+          {/* Le panneau imprimante n'existe que sur l'écran Vente : sans ce rappel, rien n'indique ici
+              pourquoi le bouton est grisé ni comment y remédier. */}
+          {!printerBusy && !printerConnected && <p className="receiver-warning">Connectez l’imprimante depuis l’écran Vente pour réimprimer.</p>}
         </article>
       ))}</div> : <p className="receiver-empty">Aucune vente enregistrée pour {hasConfig ? "ce trajet" : "le moment (aucun trajet en cours)"}.</p>}
     </section>

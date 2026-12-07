@@ -369,6 +369,7 @@ export default function AdminFeaturePages() {
       )}
       <Panel><PanelTitle title="Historique des tarifs" count={tariffRows.length} />
         {tariffRows.length === 0 ? <Empty>Le tarif par défaut est de 2 000 GNF par tronçon.</Empty> : <Table><thead><tr><th>MONTANT</th><th>DATE D’EFFET</th><th>ENREGISTRÉ LE</th></tr></thead><tbody>{tariffRows.map((tariff) => <tr key={tariff.id}><td><strong>{formatGnf(tariff.montantGnf)}</strong></td><td>{formatDate(tariff.dateEffet)}</td><td>{formatDate(tariff.createdAt)}</td></tr>)}</tbody></Table>}
+        <Pagination page={salesPage} total={Number(data.total ?? 0)} pageSize={100} loading={loading} onChange={(next) => { setSalesPage(next); loadPageNumber(next); }} />
       </Panel>
     </>
   );
@@ -431,6 +432,7 @@ export default function AdminFeaturePages() {
           <td>{formatDate(service.debutAt)}</td><td><strong>{service.bus?.code ?? "—"}</strong><small className="table-sub">{service.ligne?.nom ?? "—"}</small></td><td>{service.receveur?.nom ?? "—"}</td><td>{service.sens === "ALLER" ? "Aller" : "Retour"}</td>
           <td><span className={`status ${service.statut === "OUVERT" ? "status-active" : "status-inactive"}`}>{service.statut === "OUVERT" ? "Ouvert" : service.statut === "CLOTURE" ? "Clôturé" : "Terminé"}</span></td><td>{service.statut === "OUVERT" && <Button variant="quiet" onClick={() => requestConfirm("Terminer ce service ?", () => void runAction(`/services/${service.id}`, "PATCH", { statut: "TERMINE" }, "Service terminé."))}>Terminer</Button>}</td>
         </tr>)}</tbody></Table>}
+        <Pagination page={salesPage} total={Number(data.total ?? 0)} pageSize={100} loading={loading} onChange={(next) => { setSalesPage(next); loadPageNumber(next); }} />
       </Panel>
     </>
     );
@@ -596,6 +598,7 @@ export default function AdminFeaturePages() {
               </td>
             </tr>
           ))}</tbody></Table>}
+          <Pagination page={salesPage} total={Number(data.total ?? 0)} pageSize={100} loading={loading} onChange={(next) => { setSalesPage(next); loadPageNumber(next); }} />
         </Panel>
       </>
     );

@@ -140,6 +140,8 @@ export async function loadAdminPage({
   // création, modification, activation) sont deux pages distinctes de la sidebar, voir shared/admin-utils.js.
   if (page === "plateforme") {
     const query = new URLSearchParams({ du: from, au: to });
+    // Vue d'ensemble, pas une liste paginée : la limite serveur par défaut (100, le plafond autorisé
+    // par parsePagination) suffit largement au nombre d'organisations sur la plateforme à cette échelle.
     const [carriersResult, stats] = await Promise.all([
       apiRequest<{ transporteurs: Carrier[] }>("/transporteurs"),
       apiRequest<PlatformStats>(`/transporteurs/stats?${query.toString()}`),
@@ -147,20 +149,17 @@ export async function loadAdminPage({
     return { ...carriersResult, stats };
   }
 
-  if (page === "transporteurs") {
-    return apiRequest<{ transporteurs: Carrier[] }>("/transporteurs");
-  }
-
   const route = page === "lignes" ? "lignes" : page;
   const key = page === "bus" ? "bus"
     : page === "lignes" ? "lignes"
       : page === "appareils" ? "appareils"
         : page === "tarifs" ? "tarifs"
-          : "services";
-  // Ces trois listes principales sont paginées côté serveur (voir backend/src/routes/*.js) : les
-  // appels « dropdown » plus bas (availableBuses, availableLines...) restent volontairement non
-  // paginés, la limite par défaut de 100 leur suffit tant que le parc reste à cette échelle.
-  const paginatedListPages = new Set(["bus", "lignes", "appareils"]);
+          : page === "transporteurs" ? "transporteurs"
+            : "services";
+  // Ces listes principales sont paginées côté serveur (voir backend/src/routes/*.js) : les appels
+  // « dropdown » plus bas (availableBuses, availableLines...) restent volontairement non paginés, la
+  // limite par défaut de 100 leur suffit tant que le parc reste à cette échelle.
+  const paginatedListPages = new Set(["bus", "lignes", "appareils", "services", "tarifs", "transporteurs"]);
   const query = paginatedListPages.has(page)
     ? `?${new URLSearchParams({ page: String(pageNumber), limit: "100" }).toString()}`
     : "";

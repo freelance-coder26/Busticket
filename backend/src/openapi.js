@@ -93,6 +93,16 @@ export const openApiDocument = {
         responses: { 200: { description: "Modifié" }, 404: errorResponse("Introuvable") },
       },
     },
+    "/transporteurs/stats": {
+      get: {
+        summary: "Statistiques agrégées par transporteur sur une période (plateforme uniquement)",
+        parameters: [
+          { name: "du", in: "query", required: true, schema: { type: "string", format: "date" } },
+          { name: "au", in: "query", required: true, schema: { type: "string", format: "date" } },
+        ],
+        responses: { 200: { description: "Statistiques globales et détail par transporteur" } },
+      },
+    },
     "/bus": {
       get: { summary: "Liste des bus du transporteur", responses: { 200: { description: "Liste" } } },
       post: { summary: "Créer un bus", responses: { 201: { description: "Créé" } } },
@@ -127,6 +137,47 @@ export const openApiDocument = {
     },
     "/utilisateurs/{id}": {
       patch: { summary: "Modifier un compte", parameters: [idParam("id", "Identifiant de l'utilisateur")], responses: { 200: { description: "Modifié" } } },
+    },
+    "/chauffeurs": {
+      get: {
+        summary: "Liste des chauffeurs du transporteur, avec statut calculé (en poste / sans bus / inactif) et compteurs de filtre",
+        parameters: [
+          { name: "statut", in: "query", schema: { type: "string", enum: ["tous", "en_poste", "sans_bus", "inactifs"] } },
+          { name: "recherche", in: "query", schema: { type: "string" } },
+        ],
+        responses: { 200: { description: "Page de chauffeurs" } },
+      },
+      post: { summary: "Créer un chauffeur (nom et téléphone, sans compte ni rôle)", responses: { 201: { description: "Créé" } } },
+    },
+    "/chauffeurs/{id}": {
+      patch: {
+        summary: "Modifier un chauffeur ; le désactiver clôture son attribution de bus en cours",
+        parameters: [idParam("id", "Identifiant du chauffeur")],
+        responses: { 200: { description: "Modifié" }, 404: errorResponse("Introuvable") },
+      },
+    },
+    "/chauffeurs/{id}/attribution": {
+      post: {
+        summary: "Attribuer (ou remplacer) le bus d'un chauffeur ; conflit renvoyé si bus ou chauffeur déjà attribué ailleurs",
+        parameters: [idParam("id", "Identifiant du chauffeur")],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { type: "object", required: ["busId"], properties: { busId: { type: "string", format: "uuid" }, dateDebut: { type: "string", format: "date" }, confirmerRemplacement: { type: "boolean" } } } } },
+        },
+        responses: { 201: { description: "Attribution créée" }, 409: errorResponse("Bus ou chauffeur déjà attribué ailleurs, sans confirmerRemplacement") },
+      },
+      delete: {
+        summary: "Retirer le chauffeur de son bus (clôture sans remplacement)",
+        parameters: [idParam("id", "Identifiant du chauffeur")],
+        responses: { 204: { description: "Retiré" }, 409: errorResponse("Le chauffeur n'a déjà aucun bus") },
+      },
+    },
+    "/dashboard": {
+      get: {
+        summary: "Tableau de bord transporteur du jour (KPIs, évolution des recettes, top bus, activité récente)",
+        parameters: [{ name: "periode", in: "query", schema: { type: "string", enum: ["7", "30", "90"] } }],
+        responses: { 200: { description: "Indicateurs du tableau de bord" } },
+      },
     },
     "/appareils": {
       get: { summary: "Liste des appareils du transporteur", responses: { 200: { description: "Liste" } } },

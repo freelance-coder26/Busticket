@@ -7,8 +7,9 @@ import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import { closeService, compteClotureDuService, createService, terminusDepuisReperes } from "../services/services.js";
 import { HttpError } from "../utils/http-error.js";
+import { parsePagination } from "../utils/pagination.js";
 import { idSchema, parseBody } from "../utils/validation.js";
-import { auditedUpdate, tenantId } from "./shared.js";
+import { auditedUpdate, receveurScope, tenantId } from "./shared.js";
 
 const router = Router();
 
@@ -20,19 +21,29 @@ function withTerminus(ligne, sens) {
 
 router.get("/services", authenticate, authorize("services"), async (request, response) => {
   const tenant = tenantId(request);
-  const services = await prisma.service.findMany({
-    where: {
-      transporteurId: tenant,
-      ...(request.user.role === "RECEVEUR" ? { receveurId: request.user.id } : {}),
-    },
-    include: {
-      bus: true,
-      ligne: { include: { reperes: { orderBy: { position: "asc" } } } },
-      receveur: { select: { id: true, nom: true, login: true } },
-    },
-    orderBy: { debutAt: "desc" },
-  });
+  const { page, pageSize, skip, take } = parsePagination(request.query, { defaultLimit: 100 });
+  const where = {
+    transporteurId: tenant,
+    ...receveurScope(request),
+  };
+  const [total, services] = await prisma.$transaction([
+    prisma.service.count({ where }),
+    prisma.service.findMany({
+      where,
+      include: {
+        bus: true,
+        ligne: { include: { reperes: { orderBy: { position: "asc" } } } },
+        receveur: { select: { id: true, nom: true, login: true } },
+      },
+      orderBy: { debutAt: "desc" },
+      skip,
+      take,
+    }),
+  ]);
   response.json({
+    page,
+    limite: pageSize,
+    total,
     services: services.map((service) => ({
       ...service,
       ligne: withTerminus({
@@ -66,7 +77,7 @@ router.patch("/services/:id", authenticate, authorize("services"), async (reques
       where: {
         id,
         transporteurId: tenant,
-        ...(request.user.role === "RECEVEUR" ? { receveurId: request.user.id } : {}),
+        ...receveurScope(request),
       },
     });
     if (!before) throw new HttpError(404, "Service introuvable.", "SERVICE_INTROUVABLE");
@@ -108,7 +119,7 @@ router.get("/config-service", authenticate, authorize("services"), async (reques
     where: {
       id: serviceId,
       transporteurId: tenant,
-      ...(request.user.role === "RECEVEUR" ? { receveurId: request.user.id } : {}),
+      ...receveurScope(request),
     },
     include: {
       bus: true,

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { apiRequest, getSession, setSession } from "../../services/api.js";
+import { apiRequest, setSession } from "../../services/api.js";
 import Navbar from "../../components/Navbar";
 import { Field } from "../../features/admin/admin-ui";
+import { useSessionGate } from "../useSessionGate";
 
 type LoginResult = {
   utilisateur: { id: string; nom: string; login: string; role: string; transporteurId: string | null };
@@ -20,20 +21,12 @@ export default function PlatformLoginPage() {
   const [motDePasse, setMotDePasse] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [checkingSession, setCheckingSession] = useState(true);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const saved = getSession() as LoginResult | null;
-      if (saved && saved.utilisateur.role === "ADMIN_PLATEFORME") {
-        router.push("/dashboard");
-        return;
-      }
-      setCheckingSession(false);
-    }, 0);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const checkingSession = useSessionGate<LoginResult>((saved, sessionRouter) => {
+    if (saved && saved.utilisateur.role === "ADMIN_PLATEFORME") {
+      sessionRouter.push("/dashboard");
+      return "handled";
+    }
+  });
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();

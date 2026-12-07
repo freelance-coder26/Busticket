@@ -83,9 +83,10 @@ export async function attribuerChauffeur(transaction, request, tenant, chauffeur
   const attributionBus = await attributionEnCoursDuBus(transaction, bus.id);
   const attributionChauffeur = await attributionEnCoursDuChauffeur(transaction, chauffeur.id);
 
-  // Déjà exactement dans cette configuration : rien à faire (appel idempotent).
+  // Déjà exactement dans cette configuration : rien à faire (appel idempotent). La forme renvoyée
+  // reste identique à celle du chemin de création ci-dessous (chauffeur + bus inclus dans les deux cas).
   if (attributionBus?.chauffeurId === chauffeur.id && attributionChauffeur?.busId === bus.id) {
-    return attributionBus;
+    return { ...attributionBus, bus: { id: bus.id, code: bus.code, nom: bus.nom } };
   }
 
   const enConflit = Boolean(attributionBus) || Boolean(attributionChauffeur);
@@ -114,7 +115,11 @@ export async function attribuerChauffeur(transaction, request, tenant, chauffeur
     },
     apres: { chauffeurId: chauffeur.id, busId: bus.id, dateDebut: dateDebutStr },
   });
-  return created;
+  return {
+    ...created,
+    chauffeur: { id: chauffeur.id, nomComplet: chauffeur.nomComplet },
+    bus: { id: bus.id, code: bus.code, nom: bus.nom },
+  };
 }
 
 // « Retirer du bus » : clôture sans remplacement. Erreur explicite si le chauffeur n'a déjà aucun bus,
