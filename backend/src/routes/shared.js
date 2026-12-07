@@ -2,6 +2,12 @@
 import { HttpError } from "../utils/http-error.js";
 import { writeAudit } from "../services/audit.js";
 
+// Un receveur ne voit/ne modifie jamais que ses propres services ; transporteur/gestionnaire voient
+// tout le tenant. Factorisé car répété à l'identique dans plusieurs routes (services.js, sales.js).
+export function receveurScope(request) {
+  return request.user.role === "RECEVEUR" ? { receveurId: request.user.id } : {};
+}
+
 // Les ressources rattachées à un transporteur refusent les opérations d'un compte plateforme sans tenant.
 export function tenantId(request) {
   if (!request.user.transporteurId) {

@@ -46,26 +46,28 @@ Ne pas utiliser `db:migrate` en production; cette commande est destinée au dév
 
 Planifier une sauvegarde cohérente et chiffrée, stockée hors du serveur de base, avec des droits d'accès restreints. Une sauvegarde de volume/serveur n'est pas un substitut à `pg_dump`.
 
-Exemple PowerShell de sauvegarde personnalisée :
+`backend/scripts/backup.ps1` automatise l'exemple ci-dessous : il vérifie en plus le code de sortie de `pg_dump` ET la taille du fichier produit avant de considérer la sauvegarde réussie (un `pg_dump` interrompu peut sortir en code 0 avec un fichier tronqué). À planifier (tâche planifiée Windows, cron, ou job CI schedulé) :
 
 ```powershell
-$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-pg_dump --format=custom --no-owner --file "busticket-$stamp.dump" --dbname "$env:DATABASE_URL"
+$env:DATABASE_URL = "postgresql://user:password@host:5432/busticket"
+cd backend
+npm run db:backup
+# ou directement : ./scripts/backup.ps1 -OutDir ./backups
 ```
 
-Protéger et transférer le fichier vers un stockage chiffré distinct, puis contrôler le code de sortie et la taille avant de considérer la tâche réussie. Ne pas inclure `.env` dans l'archive.
+Protéger et transférer le fichier produit (`backend/backups/busticket-AAAAMMJJ-HHMMSS.dump`) vers un stockage chiffré distinct, puis considérer la tâche réussie seulement une fois ce transfert fait. Ne pas inclure `.env` dans l'archive.
 
 ## Test de restauration
 
-Utiliser un secret injecté localement pour `$env:RESTORE_DATABASE_URL` plutôt qu'un mot de passe réel dans l'historique du terminal. Restaurer régulièrement dans une base de test dédiée, jamais dans la base de production :
+`backend/scripts/restore-test.ps1` automatise le test de restauration : il refuse de s'exécuter si `$env:RESTORE_DATABASE_URL` est absent ou identique à `DATABASE_URL` (pour ne jamais écraser une base en cours d'usage), restaure le dump dans une base de TEST dédiée, puis vérifie que les migrations sont appliquées et que les tables métier (transporteur, vente, annulation, journal d'audit) sont lisibles. Il affiche un résumé (date, durée, comptages) à reporter dans le journal de sauvegarde de l'équipe :
 
 ```powershell
 $env:RESTORE_DATABASE_URL = "postgresql://user:password@localhost:5432/busticket_restore"
-createdb busticket_restore
-pg_restore --no-owner --dbname "$env:RESTORE_DATABASE_URL" ".\busticket-YYYYMMDD-HHMMSS.dump"
+cd backend
+npm run db:restore-test -- -DumpFile ./backups/busticket-AAAAMMJJ-HHMMSS.dump
 ```
 
-Vérifier l'application des migrations et quelques données métier (transporteur, vente, annulation et journal d'audit), puis supprimer la base de test selon la procédure de l'équipe. Documenter la date, le résultat, la durée de restauration et les éventuels écarts. Définir une fréquence et une durée de rétention adaptées aux obligations de l'exploitation.
+Restaurer régulièrement (voir la fréquence que l'équipe retient), puis supprimer la base de test selon la procédure retenue. Documenter la date, le résultat, la durée de restauration et les éventuels écarts affichés par le script. Définir une fréquence et une durée de rétention adaptées aux obligations de l'exploitation.
 
 ## Retrait d'un transporteur
 

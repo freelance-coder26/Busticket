@@ -38,11 +38,14 @@ router.get("/rapports", authenticate, authorize("rapports"), async (request, res
     annulation: null,
   };
 
-  const [totals, busGroups, lineGroups, receiverGroups, dailyGroups, cancellations, previousTotals] = await prisma.$transaction([
+  const [totals, busGroups, lineGroups, receiverGroups, serviceGroups, dailyGroups, cancellations, previousTotals] = await prisma.$transaction([
     prisma.vente.aggregate({ where: activeSalesWhere, _sum: { montantGnf: true }, _count: true }),
     prisma.vente.groupBy({ by: ["busCode"], where: activeSalesWhere, _sum: { montantGnf: true }, _count: true }),
     prisma.vente.groupBy({ by: ["ligneNom"], where: activeSalesWhere, _sum: { montantGnf: true }, _count: true }),
     prisma.vente.groupBy({ by: ["receveurNom"], where: activeSalesWhere, _sum: { montantGnf: true }, _count: true }),
+    // Regroupé par serviceId (jamais par busCode, mutable) pour que l'écart de caisse par bus reste
+    // exact même si un bus a été renommé depuis les ventes de la période (voir expectedByBus plus bas).
+    prisma.vente.groupBy({ by: ["serviceId"], where: activeSalesWhere, _sum: { montantGnf: true } }),
     // Regroupement par jour calendaire poussé en SQL (date_trunc) au lieu de charger toutes les lignes en mémoire.
     prisma.$queryRaw`
       SELECT to_char(date_trunc('day', "vendueAtClient"), 'YYYY-MM-DD') AS cle,
@@ -79,26 +82,31 @@ router.get("/rapports", authenticate, authorize("rapports"), async (request, res
       transporteurId: tenant,
       debutAt: { gte: start, lt: end },
     },
-    select: { debutAt: true, busId: true, bus: { select: { code: true, versementAttenduGnf: true } } },
+    select: { id: true, debutAt: true, busId: true, bus: { select: { code: true, versementAttenduGnf: true } } },
   });
-  const revenueByBus = new Map(groupedByBus.map((group) => [group.cle, group.recettesGnf]));
+  const revenueByServiceId = new Map(serviceGroups.map((group) => [group.serviceId, group._sum.montantGnf ?? 0]));
+  // Clé = busId (stable), jamais busCode (texte mutable par PATCH /bus) : un bus renommé pendant ou
+  // après la période ne doit jamais faire disparaître ses recettes de la vue de l'autre côté de la jointure.
   const expectedByBus = new Map();
   for (const service of activeServices) {
     if (service.bus.versementAttenduGnf !== null) {
-      const current = expectedByBus.get(service.bus.code) ?? {
+      const current = expectedByBus.get(service.busId) ?? {
+        busCode: service.bus.code,
         montantJournalierGnf: service.bus.versementAttenduGnf,
         joursActifs: new Set(),
+        recettesGnf: 0,
       };
       current.joursActifs.add(service.debutAt.toISOString().slice(0, 10));
-      expectedByBus.set(service.bus.code, current);
+      current.recettesGnf += revenueByServiceId.get(service.id) ?? 0;
+      expectedByBus.set(service.busId, current);
     }
   }
-  const ecartsParBus = [...expectedByBus].map(([busCode, expected]) => {
+  const ecartsParBus = [...expectedByBus.values()].map((expected) => {
     const versementAttenduGnf = expected.montantJournalierGnf * expected.joursActifs.size;
-    const recettesGnfBus = revenueByBus.get(busCode) ?? 0;
+    const recettesGnfBus = expected.recettesGnf;
     const ecartGnf = recettesGnfBus - versementAttenduGnf;
     return {
-      busCode,
+      busCode: expected.busCode,
       versementAttenduGnf,
       recettesGnf: recettesGnfBus,
       ecartGnf,

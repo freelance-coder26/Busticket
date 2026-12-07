@@ -13,18 +13,21 @@ import { dateJourConakry } from "../utils/jour-conakry.js";
 // la clôture du trajet (aucune autre route ne touche Service.totalAttenduGnf) : c'est précisément
 // l'anomalie que le cahier des charges demande de détecter avant de figer le rapport journalier.
 async function detecterAnomalies(db, services) {
-  const anomalies = [];
-  for (const service of services) {
-    const aggregat = await db.vente.aggregate({
-      where: { serviceId: service.id, annulation: null },
-      _sum: { montantGnf: true },
-    });
-    const totalRecalcule = aggregat._sum.montantGnf ?? 0;
-    if (totalRecalcule !== service.totalAttenduGnf) {
-      anomalies.push({ serviceId: service.id, totalFige: service.totalAttenduGnf, totalRecalcule });
-    }
-  }
-  return anomalies;
+  // Un seul groupBy pour tous les trajets candidats plutôt qu'une requête par trajet (N+1) : un
+  // receveur en rattrapage de plusieurs jours peut en avoir beaucoup, dans une transaction à délai fixe.
+  const totaux = await db.vente.groupBy({
+    by: ["serviceId"],
+    where: { serviceId: { in: services.map((service) => service.id) }, annulation: null },
+    _sum: { montantGnf: true },
+  });
+  const totalRecalculeParService = new Map(totaux.map((ligne) => [ligne.serviceId, ligne._sum.montantGnf ?? 0]));
+  return services
+    .map((service) => ({
+      serviceId: service.id,
+      totalFige: service.totalAttenduGnf,
+      totalRecalcule: totalRecalculeParService.get(service.id) ?? 0,
+    }))
+    .filter((resultat) => resultat.totalRecalcule !== resultat.totalFige);
 }
 
 // Les trajets CLOTURE pas encore inclus dans un rapport, groupés par jour local Africa/Conakry (celui

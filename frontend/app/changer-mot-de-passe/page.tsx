@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiRequest, clearSession, getSession, setSession } from "../../services/api.js";
 import Navbar from "../../components/Navbar";
-import { Field } from "../../features/admin/admin-ui";
+import { PasswordField } from "../../features/admin/admin-ui";
+import { useSessionGate } from "../useSessionGate";
 
 type Session = {
   utilisateur: { id: string; nom: string; login: string; role: string; transporteurId: string | null; doitChangerMotDePasse: boolean };
@@ -28,26 +29,18 @@ export default function ChangerMotDePassePage() {
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [checkingSession, setCheckingSession] = useState(true);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const saved = getSession() as Session | null;
-      if (!saved) {
-        router.push("/");
-        return;
-      }
-      if (!saved.utilisateur.doitChangerMotDePasse) {
-        // Rien à faire ici : évite qu'un compte déjà à jour reste coincé sur cette page via un
-        // lien direct ou le bouton "précédent" du navigateur.
-        redirectToSpace(saved.utilisateur.role, router);
-        return;
-      }
-      setCheckingSession(false);
-    }, 0);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const checkingSession = useSessionGate<Session>((saved, sessionRouter) => {
+    if (!saved) {
+      sessionRouter.push("/");
+      return "handled";
+    }
+    if (!saved.utilisateur.doitChangerMotDePasse) {
+      // Rien à faire ici : évite qu'un compte déjà à jour reste coincé sur cette page via un
+      // lien direct ou le bouton "précédent" du navigateur.
+      redirectToSpace(saved.utilisateur.role, sessionRouter);
+      return "handled";
+    }
+  });
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -59,6 +52,12 @@ export default function ChangerMotDePassePage() {
     }
     if (nouveauMotDePasse !== confirmation) {
       setError("La confirmation ne correspond pas au nouveau mot de passe.");
+      return;
+    }
+    // Le serveur refuse aussi cette règle (voir backend/src/routes/auth.js, changePasswordSchema) :
+    // la vérifier déjà ici évite un aller-retour réseau sur un écran déjà bloquant.
+    if (nouveauMotDePasse === motDePasseActuel) {
+      setError("Le nouveau mot de passe doit être différent de l’actuel.");
       return;
     }
 
@@ -112,26 +111,23 @@ export default function ChangerMotDePassePage() {
           )}
 
           <form onSubmit={handleSubmit} className="form-stack">
-            <Field
+            <PasswordField
               label="Mot de passe actuel"
-              type="password"
               required
               autoComplete="current-password"
               value={motDePasseActuel}
               onChange={(e) => setMotDePasseActuel(e.target.value)}
             />
-            <Field
+            <PasswordField
               label="Nouveau mot de passe (8 caractères minimum)"
-              type="password"
               required
               minLength={8}
               autoComplete="new-password"
               value={nouveauMotDePasse}
               onChange={(e) => setNouveauMotDePasse(e.target.value)}
             />
-            <Field
+            <PasswordField
               label="Confirmer le nouveau mot de passe"
-              type="password"
               required
               minLength={8}
               autoComplete="new-password"

@@ -35,6 +35,21 @@ const DUMMY_PASSWORD_HASH = "$2a$12$CwTycUXWue0Thq9StjUM0uJ8w0M4m0R/9BY9pJyaMz7z
 const TENTATIVES_MAX = 5;
 const VERROUILLAGE_MS = 15 * 60 * 1000;
 
+// Journal structuré (même format que error-handler.js) de chaque échec de connexion, y compris sur un
+// identifiant inconnu : sans ça, rien ne permet de détecter un bourrage d'identifiants (credential
+// stuffing) réparti sur plusieurs comptes, seul le verrouillage individuel à 5 échecs existait avant.
+function logEchecConnexion(request, login, raison) {
+  console.error(JSON.stringify({
+    level: "warn",
+    event: "ECHEC_CONNEXION",
+    requestId: request.id,
+    ip: request.ip,
+    login,
+    raison,
+    timestamp: new Date().toISOString(),
+  }));
+}
+
 async function enregistrerEchecConnexion(userId) {
   const { tentativesEchouees } = await prisma.utilisateur.update({
     where: { id: userId },
@@ -68,6 +83,7 @@ router.post("/login", async (request, response) => {
   });
 
   if (user?.verrouJusqua && user.verrouJusqua > new Date()) {
+    logEchecConnexion(request, input.login, "COMPTE_VERROUILLE");
     throw new HttpError(423, "Trop de tentatives. Réessayez dans quelques minutes.", "COMPTE_VERROUILLE");
   }
 
@@ -76,12 +92,14 @@ router.post("/login", async (request, response) => {
     await enregistrerEchecConnexion(user.id);
   }
   if (!user || !user.actif || !passwordOk) {
+    logEchecConnexion(request, input.login, user ? "MOT_DE_PASSE_INVALIDE" : "LOGIN_INCONNU");
     throw new HttpError(401, "Identifiants incorrects.", "IDENTIFIANTS_INVALIDES");
   }
   if (user.transporteurId && !(await prisma.transporteur.findFirst({
     where: { id: user.transporteurId, actif: true },
     select: { id: true },
   }))) {
+    logEchecConnexion(request, input.login, "TRANSPORTEUR_INACTIF");
     throw new HttpError(401, "Identifiants incorrects.", "IDENTIFIANTS_INVALIDES");
   }
   // Message volontairement identique à l'échec d'identifiants : préciser la nature du refus révélerait
@@ -91,6 +109,7 @@ router.post("/login", async (request, response) => {
     (input.espace === "plateforme" && user.role !== "ADMIN_PLATEFORME") ||
     (input.espace === "standard" && user.role === "ADMIN_PLATEFORME")
   ) {
+    logEchecConnexion(request, input.login, "ESPACE_INVALIDE");
     throw new HttpError(401, "Identifiants incorrects.", "IDENTIFIANTS_INVALIDES");
   }
 

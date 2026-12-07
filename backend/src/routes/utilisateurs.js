@@ -18,8 +18,12 @@ const router = Router();
 
 // Un bus n'est exploité que par un seul receveur actif à la fois (même règle que l'attribution
 // appareil ↔ receveur dans appareils.js), pour qu'un seul trajet puisse jamais s'ouvrir sur ce bus.
-async function assertBusAvailable(tenant, busId, excludeUserId) {
-  const conflict = await prisma.utilisateur.findFirst({
+// `db` doit être le client de la transaction qui écrira ensuite, pour que la vérification et
+// l'écriture voient un état cohérent (voir services/chauffeurs.js pour le même motif) ; la garantie
+// réelle sous concurrence vient de l'index unique partiel posé en migration, ce contrôle n'étant là
+// que pour un message d'erreur métier propre dans le cas séquentiel, pas pour la course elle-même.
+async function assertBusAvailable(db, tenant, busId, excludeUserId) {
+  const conflict = await db.utilisateur.findFirst({
     where: {
       transporteurId: tenant,
       busId,
@@ -87,15 +91,15 @@ router.post("/utilisateurs", authenticate, authorize("utilisateurs"), async (req
   }
   const { busId, ...userData } = input;
   const tenant = tenantId(request);
-  if (busId) {
-    if (!(await prisma.bus.findFirst({ where: { id: busId, transporteurId: tenant, actif: true } }))) {
-      throw new HttpError(400, "Le bus attribué est introuvable ou inactif.", "BUS_INVALIDE");
-    }
-    await assertBusAvailable(tenant, busId);
-  }
   // Généré par le serveur, jamais saisi par le transporteur/gestionnaire : voir utils/generate-password.js.
   const motDePasseGenere = generatePassword();
   const created = await prisma.$transaction(async (transaction) => {
+    if (busId) {
+      if (!(await transaction.bus.findFirst({ where: { id: busId, transporteurId: tenant, actif: true } }))) {
+        throw new HttpError(400, "Le bus attribué est introuvable ou inactif.", "BUS_INVALIDE");
+      }
+      await assertBusAvailable(transaction, tenant, busId);
+    }
     const user = await transaction.utilisateur.create({
       data: {
         ...userData,
@@ -132,12 +136,6 @@ router.patch("/utilisateurs/:id", authenticate, authorize("utilisateurs"), async
     busId: idSchema.nullable().optional(),
   }).strict().refine((value) => Object.keys(value).length > 0), request.body);
   const tenant = tenantId(request);
-  if (input.busId) {
-    if (!(await prisma.bus.findFirst({ where: { id: input.busId, transporteurId: tenant, actif: true } }))) {
-      throw new HttpError(400, "Le bus attribué est introuvable ou inactif.", "BUS_INVALIDE");
-    }
-    await assertBusAvailable(tenant, input.busId, id);
-  }
   const motDePasseGenere = input.reinitialiserMotDePasse ? generatePassword() : null;
   const user = await prisma.$transaction(async (transaction) => {
     const before = await transaction.utilisateur.findFirst({
@@ -151,6 +149,12 @@ router.patch("/utilisateurs/:id", authenticate, authorize("utilisateurs"), async
     }
     if (busId !== undefined && busId !== null && before.role !== "RECEVEUR") {
       throw new HttpError(400, "Seul un compte receveur peut recevoir un bus attribué.", "BUS_ATTRIBUTION_INVALIDE");
+    }
+    if (busId) {
+      if (!(await transaction.bus.findFirst({ where: { id: busId, transporteurId: tenant, actif: true } }))) {
+        throw new HttpError(400, "Le bus attribué est introuvable ou inactif.", "BUS_INVALIDE");
+      }
+      await assertBusAvailable(transaction, tenant, busId, id);
     }
     const updated = await transaction.utilisateur.update({
       where: { id },

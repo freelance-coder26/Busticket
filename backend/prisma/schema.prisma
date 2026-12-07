@@ -78,6 +78,10 @@ model Utilisateur {
   // Un receveur n'exploite toujours qu'un seul bus physique ; cette attribution fixe (faite par le
   // transporteur) permet à l'écran receveur de n'ouvrir un trajet qu'avec ligne + terminus, sans
   // demander le bus à chaque fois. Nullable : un compte nouvellement créé n'a pas encore de bus.
+  // Au plus un receveur actif par bus à la fois : imposé par un index unique partiel posé en SQL brut
+  // dans la migration (Prisma ne sait pas exprimer un index partiel dans le schéma), même motif que
+  // AttributionChauffeur. Le contrôle applicatif équivalent reste dans routes/utilisateurs.js
+  // (assertBusAvailable) pour un message d'erreur métier propre dans le cas séquentiel.
   busId                       String?             @db.Uuid
   createdAt                   DateTime            @default(now())
   updatedAt                   DateTime            @updatedAt
@@ -169,6 +173,9 @@ model Appareil {
   prefixeTicket  String
   nom            String
   actif          Boolean      @default(true)
+  // Au plus un appareil actif par receveur à la fois : même motif que Utilisateur.busId, imposé par un
+  // index unique partiel posé en SQL brut dans la migration. Contrôle applicatif équivalent dans
+  // routes/appareils.js (assertReceiverAvailable).
   receveurId     String?      @db.Uuid
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
@@ -179,6 +186,7 @@ model Appareil {
 
   @@unique([transporteurId, prefixeTicket])
   @@index([transporteurId, actif])
+  @@index([transporteurId, receveurId])
 }
 
 model Service {
@@ -260,7 +268,10 @@ model RapportJournalier {
 }
 
 model Vente {
-  id                  String       @id @default(uuid()) @db.Uuid
+  // uuid(7) plutôt que uuid() (v4) : triable temporellement, donc inséré en ordre croissant dans
+  // l'index de clé primaire au lieu d'une position aléatoire — meilleure localité d'écriture à très
+  // fort volume sur cette table à forte écriture. Aucun changement de format côté API (toujours un UUID).
+  id                  String       @id @default(uuid(7)) @db.Uuid
   transporteurId      String       @db.Uuid
   clientVenteId       String       @db.Uuid
   numeroTicket        String
@@ -312,7 +323,9 @@ model Annulation {
 }
 
 model JournalAudit {
-  id             String       @id @default(uuid()) @db.Uuid
+  // Même motif que Vente.id : uuid(7), triable temporellement, pour la localité d'écriture sur cette
+  // autre table à forte écriture (une ligne par action métier auditée).
+  id             String       @id @default(uuid(7)) @db.Uuid
   transporteurId String       @db.Uuid
   acteurId       String?      @db.Uuid
   action         String

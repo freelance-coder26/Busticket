@@ -1,8 +1,22 @@
 // Les règles centralisées évitent de disperser des valeurs provisoires dans les routes.
+import jwt from "jsonwebtoken";
+
 function configuredInteger(name, fallback, minimum = 1) {
   const value = Number(process.env[name] ?? fallback);
   if (!Number.isSafeInteger(value) || value < minimum) {
     throw new Error(`${name} doit être un entier supérieur ou égal à ${minimum}.`);
+  }
+  return value;
+}
+
+// Valide au démarrage (pas seulement au premier jwt.sign) en rejouant la même validation que
+// jsonwebtoken fera réellement, plutôt que de réimplémenter ses règles de format par une regex.
+function configuredJwtDuration(name, fallback) {
+  const value = process.env[name] ?? fallback;
+  try {
+    jwt.sign({}, "0".repeat(32), { expiresIn: value });
+  } catch {
+    throw new Error(`${name} doit être une durée valide pour jsonwebtoken (ex. "15m", "1h", "7d", ou un nombre de secondes).`);
   }
   return value;
 }
@@ -13,7 +27,7 @@ export const CLOCK_SKEW_WARNING_MS = configuredInteger("CLOCK_SKEW_WARNING_MS", 
 // Nombre de boutons de prix affichés sur l'écran de vente du receveur (1 à N tronçons). Un paramètre,
 // jamais une valeur codée en dur dans l'interface : chaque bouton = n tronçons × tarif unitaire du service.
 export const MAX_TRONCONS_BOUTONS = configuredInteger("MAX_TRONCONS_BOUTONS", 6);
-export const ACCESS_TOKEN_TTL = process.env.ACCESS_TOKEN_TTL ?? "15m";
+export const ACCESS_TOKEN_TTL = configuredJwtDuration("ACCESS_TOKEN_TTL", "15m");
 export const REFRESH_TOKEN_TTL_DAYS = configuredInteger("REFRESH_TOKEN_TTL_DAYS", 30);
 export const SERVICE_SILENT_THRESHOLD_MINUTES = configuredInteger("SERVICE_SILENT_THRESHOLD_MINUTES", 90);
 

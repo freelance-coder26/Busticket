@@ -14,14 +14,16 @@
     "db:validate": "prisma validate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "db:seed": "node prisma/seed.js"
+    "db:seed": "node prisma/seed.js",
+    "db:backup": "powershell -File ./scripts/backup.ps1",
+    "db:restore-test": "powershell -File ./scripts/restore-test.ps1"
   },
   "dependencies": {
-    "@prisma/client": "^6.19.0",
+    "@prisma/client": "6.19.3",
     "bcryptjs": "^3.0.2",
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",
-    "express": "^5.3.0",
+    "express": "5.3.0",
     "express-rate-limit": "^8.1.0",
     "helmet": "^8.1.0",
     "ioredis": "^5.11.1",
@@ -30,7 +32,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "prisma": "^6.19.0"
+    "prisma": "6.12.0"
   },
   "overrides": {
     "deepmerge-ts": "^8.0.0"

@@ -11,6 +11,7 @@ import { toCsv, toExcelXml } from "../utils/tabular-export.js";
 import { idSchema, parseBody } from "../utils/validation.js";
 import { parseDateRange } from "../utils/date-range.js";
 import { parsePagination } from "../utils/pagination.js";
+import { receveurScope } from "./shared.js";
 
 const router = Router();
 const saleInputSchema = z.object({
@@ -224,7 +225,7 @@ router.get("/ventes/:id", authenticate, authorize("ventesLecture"), async (reque
     where: {
       id,
       transporteurId: request.user.transporteurId,
-      ...(request.user.role === "RECEVEUR" ? { receveurId: request.user.id } : {}),
+      ...receveurScope(request),
     },
     include: { annulation: true },
   });

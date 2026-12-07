@@ -10,12 +10,18 @@ import { writeAudit } from "../services/audit.js";
 import { parseDateRange } from "../utils/date-range.js";
 import { generatePassword } from "../utils/generate-password.js";
 import { HttpError } from "../utils/http-error.js";
+import { parsePagination } from "../utils/pagination.js";
 import { idSchema, nomSchema, parseBody } from "../utils/validation.js";
 
 const router = Router();
 
-router.get("/transporteurs", authenticate, authorize("transporteurs"), async (_request, response) => {
-  response.json({ transporteurs: await prisma.transporteur.findMany({ orderBy: { nom: "asc" } }) });
+router.get("/transporteurs", authenticate, authorize("transporteurs"), async (request, response) => {
+  const { page, pageSize, skip, take } = parsePagination(request.query, { defaultLimit: 100 });
+  const [total, transporteurs] = await prisma.$transaction([
+    prisma.transporteur.count(),
+    prisma.transporteur.findMany({ orderBy: { nom: "asc" }, skip, take }),
+  ]);
+  response.json({ page, limite: pageSize, total, transporteurs });
 });
 
 // Vue consolidée multi-tenant réservée à l'espace plateforme : seule route de l'API qui agrège

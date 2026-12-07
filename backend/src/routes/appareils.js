@@ -11,9 +11,11 @@ import { auditedUpdate, tenantId } from "./shared.js";
 
 const router = Router();
 
-// Un receveur actif ne peut pas être attribué à deux appareils en même temps.
-async function assertReceiverAvailable(tenant, receveurId, excludeAppareilId) {
-  const conflict = await prisma.appareil.findFirst({
+// Un receveur actif ne peut pas être attribué à deux appareils en même temps. `db` doit être le
+// client de la transaction qui écrira ensuite (voir le même motif dans routes/utilisateurs.js) ; la
+// garantie sous concurrence vient de l'index unique partiel posé en migration.
+async function assertReceiverAvailable(db, tenant, receveurId, excludeAppareilId) {
+  const conflict = await db.appareil.findFirst({
     where: {
       transporteurId: tenant,
       receveurId,
@@ -49,13 +51,15 @@ router.post("/appareils", authenticate, authorize("appareils"), async (request, 
     receveurId: idSchema.nullable().optional(),
   }).strict(), request.body);
   const tenant = tenantId(request);
-  if (input.receveurId && !(await prisma.utilisateur.findFirst({
-    where: { id: input.receveurId, transporteurId: tenant, role: "RECEVEUR", actif: true },
-  }))) {
-    throw new HttpError(400, "Le receveur attribué est introuvable ou inactif.", "RECEVEUR_INVALIDE");
-  }
-  if (input.receveurId) await assertReceiverAvailable(tenant, input.receveurId);
   const device = await prisma.$transaction(async (transaction) => {
+    if (input.receveurId) {
+      if (!(await transaction.utilisateur.findFirst({
+        where: { id: input.receveurId, transporteurId: tenant, role: "RECEVEUR", actif: true },
+      }))) {
+        throw new HttpError(400, "Le receveur attribué est introuvable ou inactif.", "RECEVEUR_INVALIDE");
+      }
+      await assertReceiverAvailable(transaction, tenant, input.receveurId);
+    }
     const created = await transaction.appareil.create({ data: { ...input, transporteurId: tenant } });
     await auditedUpdate(transaction, request, "Appareil", created.id, null, created);
     return created;
@@ -70,13 +74,15 @@ router.patch("/appareils/:id", authenticate, authorize("appareils"), async (requ
     receveurId: idSchema.nullable().optional(),
   }).strict().refine((value) => Object.keys(value).length > 0), request.body);
   const tenant = tenantId(request);
-  if (input.receveurId && !(await prisma.utilisateur.findFirst({
-    where: { id: input.receveurId, transporteurId: tenant, role: "RECEVEUR", actif: true },
-  }))) {
-    throw new HttpError(400, "Le receveur attribué est introuvable ou inactif.", "RECEVEUR_INVALIDE");
-  }
-  if (input.receveurId) await assertReceiverAvailable(tenant, input.receveurId, id);
   const result = await prisma.$transaction(async (transaction) => {
+    if (input.receveurId) {
+      if (!(await transaction.utilisateur.findFirst({
+        where: { id: input.receveurId, transporteurId: tenant, role: "RECEVEUR", actif: true },
+      }))) {
+        throw new HttpError(400, "Le receveur attribué est introuvable ou inactif.", "RECEVEUR_INVALIDE");
+      }
+      await assertReceiverAvailable(transaction, tenant, input.receveurId, id);
+    }
     const before = await transaction.appareil.findFirst({ where: { id, transporteurId: tenant } });
     if (!before) throw new HttpError(404, "Appareil introuvable.", "APPAREIL_INTROUVABLE");
     const after = await transaction.appareil.update({ where: { id }, data: input });

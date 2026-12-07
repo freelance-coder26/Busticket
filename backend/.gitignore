@@ -18,6 +18,9 @@ logs
 dist/
 build/
 
+# Sauvegardes locales produites par scripts/backup.ps1 : jamais versionnées (données de production).
+backups/
+
 # OS
 .DS_Store
 Thumbs.db

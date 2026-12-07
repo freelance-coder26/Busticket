@@ -188,3 +188,38 @@ test("une requête de renouvellement avec une origine non autorisée est refusé
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+// Sans en-tête Origin (navigateur non standard, proxy qui le retire), verify-origin se replie sur
+// Referer plutôt que de laisser passer sans aucun contrôle.
+test("une requête de renouvellement sans Origin mais avec un Referer non autorisé est refusée", { skip: !integrationEnabled }, async () => {
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}/api`;
+  try {
+    const response = await fetch(`${baseUrl}/auth/refresh`, {
+      method: "POST",
+      headers: { referer: "https://site-malveillant.example/formulaire", cookie: "refreshToken=invalide" },
+    });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "ORIGINE_INVALIDE");
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+// Un Referer autorisé passe le contrôle CSRF (l'échec qui suit vient du jeton, pas de l'origine).
+test("une requête de renouvellement sans Origin mais avec un Referer autorisé passe le contrôle CSRF", { skip: !integrationEnabled }, async () => {
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}/api`;
+  try {
+    const response = await fetch(`${baseUrl}/auth/refresh`, {
+      method: "POST",
+      headers: { referer: `${process.env.WEB_ORIGIN}/connexion`, cookie: "refreshToken=invalide" },
+    });
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).code, "REFRESH_INVALIDE");
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});

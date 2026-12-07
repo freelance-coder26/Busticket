@@ -543,10 +543,17 @@ export default function ReceiverPage() {
     <ReceiverShell
       page={page}
       onNavigate={(nextPage) => {
+        // Un montant déjà tapé sur l'écran de compte de clôture est un vrai travail (compter les
+        // espèces à la main) : un tap accidentel sur la sidebar ne doit pas l'effacer sans prévenir.
+        if (nextPage !== "vente" && screen === "compte-cloture" && especesComptees.trim() !== "") {
+          if (!window.confirm("Le comptage de caisse en cours n'est pas enregistré. Changer de page l'effacera. Continuer ?")) {
+            return;
+          }
+        }
         setPage(nextPage);
         // En quittant la page Vente par la sidebar, on abandonne un aperçu ou un compte de clôture en
         // cours (rien n'était encore enregistré) pour ne pas retomber dessus au retour sur la page.
-        if (nextPage !== "vente") { setScreen("vente"); setVenteEnPreparation(null); setCompteCloture(null); }
+        if (nextPage !== "vente") { setScreen("vente"); setVenteEnPreparation(null); setCompteCloture(null); setEspecesComptees(""); }
         if (nextPage === "historique" && config) void reloadSales(config.service.id);
       }}
       busCode={config?.service.bus.code}
