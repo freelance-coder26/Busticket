@@ -19,7 +19,7 @@ test("écran de connexion web : case « Rester connecté » et mentions receveur
   window.localStorage.clear();
   try {
     render(<LoginPage />);
-    await waitFor(() => assert.ok(screen.queryByLabelText("Téléphone ou e-mail")));
+    await waitFor(() => assert.ok(screen.queryByLabelText("Identifiant ou e-mail")));
     assert.ok(screen.getByText("Rester connecté"));
     assert.ok(screen.getByText("Vous êtes receveur ?"));
     fireEvent.click(screen.getByText("Mot de passe oublié ?"));
