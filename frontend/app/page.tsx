@@ -134,12 +134,12 @@ export default function LoginPage() {
 
             <form onSubmit={handleSubmit} className="form-stack">
               <Field
-                label={isNativeApp ? "Identifiant" : "Téléphone ou e-mail"}
+                label={isNativeApp ? "Identifiant" : "Identifiant ou e-mail"}
                 required
                 autoComplete="username"
                 value={login}
                 onChange={(e) => setLogin(e.target.value)}
-                placeholder={isNativeApp ? "Fourni par votre transporteur" : "Ex. +224 622 00 00 00"}
+                placeholder={isNativeApp ? "Fourni par votre transporteur" : "Ex. transporteur@gmail.com"}
               />
 
               <label className="field">
