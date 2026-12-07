@@ -12,8 +12,8 @@ import Dashboard from "../features/admin/dashboard/Dashboard";
 import DashboardTransporteur from "../features/admin/dashboard/DashboardTransporteur";
 import EquipeEcran from "../features/admin/equipe/EquipeEcran";
 import {
-  AuditIcon, BusIcon, Button, ClockIcon, ConfirmDialog, DashboardIcon, DeviceIcon, InfoDialog, MoreIcon,
-  PromptDialog, ReportIcon, RouteIcon, SwapIcon, TeamIcon, TicketIcon, TopbarSlotContext, WalletIcon,
+  AuditIcon, BusIcon, Button, ClockIcon, ConfirmDialog, DashboardIcon, DeviceIcon, InfoDialog, LogoutIcon,
+  MoreIcon, PromptDialog, ReportIcon, RouteIcon, SwapIcon, TeamIcon, TicketIcon, TopbarSlotContext, WalletIcon,
   type ConfirmRequest, type InfoRequest, type PromptRequest,
 } from "../features/admin/admin-ui";
 import type { AdminSectionData, Bus, Carrier, Data, Device, Line, RapportJournalierDetail, Report, SaleDetail, Service, Session, Stop } from "../features/admin/types";
@@ -508,7 +508,7 @@ export default function AdminApp() {
           <section className="login-card">
             <h1>Accès à l’administration non autorisé</h1>
             <p className="muted">Le rôle « {user?.role} » n’a pas accès à l’administration web.</p>
-            <Button variant="quiet" onClick={logout}>Se déconnecter</Button>
+            <Button variant="quiet" onClick={logout} aria-label="Se déconnecter"><LogoutIcon size={16} /></Button>
           </section>
         </div>
       </main>
@@ -551,7 +551,7 @@ export default function AdminApp() {
         </nav>
         <div className="sidebar-bottom">
           <div className="online-indicator"><i /> Espace sécurisé</div>
-          {/* <button className="logout-link" onClick={logout}><LogoutIcon /> <span>Se déconnecter</span></button> */}
+          <button className="logout-link" onClick={logout} aria-label="Se déconnecter"><LogoutIcon size={14} /></button>
           <div className="profile-chip">
             <div className="avatar">{user?.nom?.slice(0, 1).toUpperCase()}</div>
             <div><strong>{user?.nom}</strong><small>{user?.role?.replace("_", " ")}</small></div>
@@ -579,7 +579,7 @@ export default function AdminApp() {
               aria-label="Se déconnecter"
               title="Se déconnecter"
             >
-              {user?.nom?.slice(0, 1).toUpperCase()}
+            <LogoutIcon size={14} />
             </button>
           </div>
         </header>
@@ -594,7 +594,7 @@ export default function AdminApp() {
           {loading && <div className="loading-bar"><span /></div>}
 
           {selectedPage === "dashboard" && (
-            <DashboardTransporteur role={user?.role ?? ""} onNavigate={(page, onglet) => choosePage(page, onglet)} />
+            <DashboardTransporteur role={user?.role ?? ""} onNavigate={(page, onglet) => choosePage(page, onglet)} onLogout={logout} />
           )}
 
           {selectedPage === "equipe" && (

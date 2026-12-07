@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 // Nœud de la topbar (AdminApp) où PageHeading porte son titre et son bouton d'action (voir plus bas) :
@@ -304,30 +304,91 @@ export function Status({ active }: { active: boolean }) {
 
 export type RowMenuAction = { label: string; onClick: () => void; danger?: boolean } | null;
 
-// Menu « ⋯ » en bout de ligne de tableau (maquette Équipe) : <details>/<summary> natif, sans état React
-// ni gestion de fermeture au clic extérieur — même principe déjà utilisé par le panneau imprimante de
-// l'app receveur (voir ReceiverPrinterPanel.tsx), qui ferme simplement au prochain clic sur le résumé.
+// Menu « ⋯ » en bout de ligne de tableau, rendu en portail pour rester visible au-dessus du tableau.
 export function RowMenu({ actions, label = "Actions" }: { actions: RowMenuAction[]; label?: string }) {
   const visible = actions.filter((action): action is Exclude<RowMenuAction, null> => action !== null);
+  const [menu, setMenu] = useState<{ x: number; y: number; anchorTop: number } | null>(null);
+  const anchorRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  function ouvrir(event: React.MouseEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (menu) {
+      setMenu(null);
+      return;
+    }
+    if (!anchorRef.current) return;
+    const rect = anchorRef.current.getBoundingClientRect();
+    setMenu({ x: rect.left, y: rect.bottom + 6, anchorTop: rect.top });
+  }
+
+  useLayoutEffect(() => {
+    if (!menu || !popoverRef.current) return;
+
+    const rect = popoverRef.current.getBoundingClientRect();
+    const margin = 8;
+    const x = Math.max(margin, Math.min(menu.x, window.innerWidth - rect.width - margin));
+    let y = menu.y;
+    if (y + rect.height > window.innerHeight - margin) {
+      y = menu.anchorTop - rect.height - 6;
+    }
+    y = Math.max(margin, y);
+
+    if (x !== menu.x || y !== menu.y) setMenu({ ...menu, x, y });
+  }, [menu]);
+
+  const isOpen = menu !== null;
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function fermerSiExterieur(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (!anchorRef.current?.contains(target) && !popoverRef.current?.contains(target)) setMenu(null);
+    }
+    function fermerAvecEchap(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenu(null);
+    }
+
+    document.addEventListener("pointerdown", fermerSiExterieur);
+    document.addEventListener("keydown", fermerAvecEchap);
+    return () => {
+      document.removeEventListener("pointerdown", fermerSiExterieur);
+      document.removeEventListener("keydown", fermerAvecEchap);
+    };
+  }, [isOpen]);
+
   return (
-    <details className="row-menu">
-      <summary aria-label={label}><MoreIcon size={16} /></summary>
-      <div className="row-menu-list" role="menu">
-        {visible.map((action) => (
-          <button
-            key={action.label}
-            type="button"
-            role="menuitem"
-            className={`row-menu-item ${action.danger ? "row-menu-item-danger" : ""}`}
-            // Ferme le <details> parent avant d'exécuter l'action (ex. une confirmation) : sinon le
-            // menu resterait ouvert visuellement derrière la boîte de dialogue.
-            onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); action.onClick(); }}
-          >
-            {action.label}
-          </button>
-        ))}
-      </div>
-    </details>
+    <div className="row-menu-wrapper">
+      <button
+        ref={anchorRef}
+        type="button"
+        className="row-menu-button"
+        aria-label={label}
+        aria-expanded={isOpen}
+        onClick={ouvrir}
+      >
+        <MoreIcon size={16} />
+      </button>
+      {isOpen && menu && createPortal(
+        <div ref={popoverRef} className="row-menu-popover" role="menu" style={{ left: menu.x, top: menu.y }}>
+          {visible.map((action) => (
+            <button
+              key={action.label}
+              type="button"
+              role="menuitem"
+              className={`row-menu-item ${action.danger ? "row-menu-item-danger" : ""}`}
+              onClick={(event) => { event.preventDefault(); event.stopPropagation(); setMenu(null); action.onClick(); }}
+            >
+              {action.label}
+            </button>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </div>
   );
 }
 export type ConfirmRequest = { message: string; onConfirm: () => void };

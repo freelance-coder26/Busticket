@@ -5,7 +5,7 @@
 // l'autre — affichées sous les mêmes onglets. Volontairement autonome (ne passe pas par AdminContext,
 // comme Dashboard) : chaque onglet charge ses propres données, pour ne pas complexifier l'état déjà
 // chargé d'AdminApp avec une mécanique de filtres supplémentaire.
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../../../services/api.js";
 import { ongletsEquipePourRole } from "../../../../shared/admin-utils.js";
 import {
@@ -183,12 +183,12 @@ function ChauffeursOnglet({ showForm, onCloseForm, onCount, requestConfirm, setE
   }
 
   const formVisible = showForm || editing !== null;
-  function closeForm() {
+  const closeForm = useCallback(() => {
     setEditing(null);
     setNom("");
     setTelephone("");
     onCloseForm();
-  }
+  }, [onCloseForm]);
 
   async function submitForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

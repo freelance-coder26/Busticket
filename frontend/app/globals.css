@@ -606,16 +606,16 @@ td strong { color: var(--ink); font-weight: 700; }
 .admin-shell .attribuer-select:hover { text-decoration: underline; }
 .admin-shell .changer-bus-select { border: 1px solid var(--line); border-radius: 14px; padding: 4px 8px; font-size: 11px; color: var(--quiet); background: #fff; }
 
-/* Menu « ⋯ » en bout de ligne (RowMenu, admin-ui.tsx) : <details>/<summary>, popover ancré à droite. */
-.admin-shell .row-menu { position: relative; display: inline-block; }
-.admin-shell .row-menu > summary { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: var(--quiet); list-style: none; cursor: pointer; }
-.admin-shell .row-menu > summary::-webkit-details-marker { display: none; }
-.admin-shell .row-menu > summary:hover { background: #EEF0F4; }
-.admin-shell .row-menu[open] > summary { background: #EAF1FF; color: var(--navy); }
-.admin-shell .row-menu-list { position: absolute; top: calc(100% + 4px); right: 0; z-index: 10; min-width: 190px; padding: 6px; border-radius: 12px; background: #fff; box-shadow: 0 10px 30px rgba(11,58,130,.18); }
-.admin-shell .row-menu-item { display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); text-align: left; font-size: 12px; font-weight: 600; }
-.admin-shell .row-menu-item:hover { background: #F2F4F8; }
-.admin-shell .row-menu-item-danger { color: var(--negative-text); }
+/* Déclencheur du menu « ⋯ » (le contenu du popover est porté sur document.body). */
+.admin-shell .row-menu-wrapper { position: relative; display: inline-block; }
+.admin-shell .row-menu-button { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 0; background: transparent; color: var(--quiet); cursor: pointer; }
+.admin-shell .row-menu-button:hover { background: #EEF0F4; }
+.admin-shell .row-menu-button[aria-expanded="true"] { background: #EAF1FF; color: var(--navy); }
+/* The popover is portaled to body, so these styles must not be scoped to .admin-shell. */
+.row-menu-popover { position: fixed; z-index: 50; min-width: 190px; max-height: 80vh; overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 10px 30px rgba(11,58,130,.18); }
+.row-menu-item { display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); text-align: left; font-size: 12px; font-weight: 600; cursor: pointer; }
+.row-menu-item:hover { background: #F2F4F8; }
+.row-menu-item-danger { color: var(--negative-text); }
 
 /* Fenêtre de confirmation de remplacement : avant/avant-après en deux colonnes, "bottom sheet" plein
    largeur sur mobile (section 4). */

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { render, screen, waitFor, cleanup, fireEvent } from "@testing-library/react";
+import { RowMenu } from "../../features/admin/admin-ui";
 import EquipeEcran from "../../features/admin/equipe/EquipeEcran";
 
 const originalFetch = globalThis.fetch;
@@ -25,6 +26,19 @@ function restoreFetch() {
 }
 
 const noop = () => {};
+
+test("le menu d'actions s'ouvre en popover et exécute l'action choisie", () => {
+  let modified = false;
+  render(<RowMenu label="Actions pour Alpha Barry" actions={[{ label: "Modifier", onClick: () => { modified = true; } }]} />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Actions pour Alpha Barry" }));
+  const menu = screen.getByRole("menu");
+  assert.equal(menu.parentElement, document.body);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Modifier" }));
+
+  assert.equal(modified, true);
+  assert.equal(screen.queryByRole("menu"), null);
+});
 
 test("un transporteur voit les 4 onglets de l'équipe (chauffeurs, receveurs, gestionnaires, contrôleurs)", async () => {
   installFetch([
