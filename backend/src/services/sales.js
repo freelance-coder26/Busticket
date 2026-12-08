@@ -5,9 +5,13 @@ import { CLOCK_SKEW_WARNING_MS, DEFAULT_FARE_GNF, MAX_TRONCONS_BOUTONS } from ".
 import { HttpError } from "../utils/http-error.js";
 import { writeAudit } from "./audit.js";
 
-// Format imposé au numéro de ticket : {codeBus}-{AAAAMMJJ}-{compteur sur 4 chiffres}. Il ne dépend
-// plus du préfixe de l'appareil mais du bus, pour rester lisible même si l'appareil change.
-const NUMERO_TICKET_REGEX = /^(.+)-(\d{8})-(\d{4})$/;
+// Format imposé au numéro de ticket : {codeBus}-{préfixe de l'appareil}-{AAAAMMJJ}-{compteur sur 4
+// chiffres}. Le compteur n'est qu'une source de vérité locale à l'appareil hors ligne (voir
+// sqlite-receiver-store.js) : sans le préfixe propre à chaque appareil (Appareil.prefixeTicket,
+// unique par transporteur), deux appareils utilisés le même jour sur le même bus — remplacement en
+// cours de trajet, trajets successifs confiés à des appareils différents — généreraient le même
+// numéro et l'un des deux tickets serait rejeté comme doublon à la synchronisation.
+const SUFFIXE_TICKET_REGEX = /^(\d{8})-(\d{4})$/;
 
 // Une répétition n'est idempotente que si le UUID représente exactement la même vente. Le compteur
 // de réimpressions (duplicataCount) est volontairement exclu de la comparaison : c'est un compteur
@@ -90,9 +94,12 @@ export async function synchronizeSale(transaction, user, input) {
     throw new HttpError(422, "Le tarif envoyé ne correspond pas au calcul serveur.", "TARIF_INCOHERENT");
   }
 
-  const ticketMatch = input.numeroTicket.match(NUMERO_TICKET_REGEX);
-  if (!ticketMatch || ticketMatch[1] !== service.busCodeSnapshot) {
-    throw new HttpError(422, "Le numéro de ticket ne correspond pas au bus de ce trajet.", "TICKET_INVALIDE");
+  const prefixeAttendu = `${service.busCodeSnapshot}-${device.prefixeTicket}-`;
+  if (
+    !input.numeroTicket.startsWith(prefixeAttendu) ||
+    !SUFFIXE_TICKET_REGEX.test(input.numeroTicket.slice(prefixeAttendu.length))
+  ) {
+    throw new HttpError(422, "Le numéro de ticket ne correspond pas au bus et à l'appareil de ce trajet.", "TICKET_INVALIDE");
   }
 
   const sale = await transaction.vente.create({

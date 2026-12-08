@@ -95,17 +95,19 @@ export class SqliteReceiverStore {
   }
 
   // Compteur par bus et par jour (Africa/Conakry) : un même bus repart à 0001 chaque jour, quel que
-  // soit l'appareil utilisé. L'exclusivité « un seul trajet ouvert par bus » (voir services.js côté
-  // serveur) est la protection principale contre les collisions entre deux appareils ; ce compteur
-  // local reste la source de vérité hors ligne.
-  async peekNextTicketNumber(busCode, vendueAtClient) {
+  // soit l'appareil utilisé. Ce compteur local reste la source de vérité hors ligne, mais n'est pas
+  // partagé entre appareils : le préfixe propre à chaque appareil (prefixeAppareil, voir
+  // Appareil.prefixeTicket côté serveur) est ce qui garantit l'unicité du numéro final si deux
+  // appareils vendent pour le même bus le même jour (remplacement en cours de trajet, trajets
+  // successifs confiés à des appareils différents), même si leurs compteurs locaux coïncident.
+  async peekNextTicketNumber(busCode, prefixeAppareil, vendueAtClient) {
     const jour = jourConakry(vendueAtClient);
     const result = await this.database.query(
       "SELECT current_value FROM ticket_counters_bus_jour WHERE bus_code = ? AND jour = ?",
       [busCode, jour],
     );
-    const compteur = (result.values?.[0]?.current_value ?? 0) + 1;
-    return { jour, compteur: String(compteur).padStart(4, "0"), numeroTicket: `${busCode}-${jour}-${String(compteur).padStart(4, "0")}` };
+    const compteur = String((result.values?.[0]?.current_value ?? 0) + 1).padStart(4, "0");
+    return { jour, compteur, numeroTicket: `${busCode}-${prefixeAppareil}-${jour}-${compteur}` };
   }
 
   async createSale(input) {
@@ -120,7 +122,7 @@ export class SqliteReceiverStore {
       const compteur = String(counter).padStart(4, "0");
       const ticket = {
         clientVenteId: input.clientVenteId,
-        numeroTicket: `${input.busCode}-${jour}-${compteur}`,
+        numeroTicket: `${input.busCode}-${input.prefixeAppareil}-${jour}-${compteur}`,
         serviceId: input.serviceId,
         appareilId: input.appareilId,
         busCode: input.busCode,

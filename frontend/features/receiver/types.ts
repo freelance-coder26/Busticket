@@ -50,6 +50,9 @@ export type NewSaleInput = {
   serviceId: string;
   appareilId: string;
   busCode: string;
+  // Distingue le numéro de ticket généré par cet appareil de celui d'un autre appareil utilisé sur
+  // le même bus le même jour (voir Appareil.prefixeTicket côté serveur, backend/src/services/sales.js).
+  prefixeAppareil: string;
   troncons: number;
   prixUnitaireGnf: number;
   montantGnf: number;
@@ -65,7 +68,7 @@ export type ReceiverStore = {
   createSale(input: NewSaleInput): Promise<StoredSale>;
   retrySale(clientVenteId: string): Promise<void>;
   recordDuplicatePrint(clientVenteId: string): Promise<number>;
-  peekNextTicketNumber(busCode: string, vendueAtClient: string): Promise<{ jour: string; compteur: string; numeroTicket: string }>;
+  peekNextTicketNumber(busCode: string, prefixeAppareil: string, vendueAtClient: string): Promise<{ jour: string; compteur: string; numeroTicket: string }>;
   saveRapportJournalier(rapport: RapportJournalier): Promise<void>;
   getLatestRapportJournalier(): Promise<RapportJournalier | null>;
 };

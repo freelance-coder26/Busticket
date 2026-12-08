@@ -22,9 +22,10 @@ import type {
   ReceiverSession, ReceiverStore, StoredSale, TicketsParPrixLigne, VenteEnPreparation,
 } from "../../features/receiver/types";
 
-// Le numéro de ticket est {codeBus}-{AAAAMMJJ}-{compteur sur 4 chiffres}. Le compteur est toujours
-// exactement 4 chiffres en fin de chaîne et le jour les 8 chiffres juste avant : on les retrouve
-// ainsi même si le code bus contient lui-même des tirets, plutôt que de découper sur les tirets.
+// Le numéro de ticket est {codeBus}-{préfixeAppareil}-{AAAAMMJJ}-{compteur sur 4 chiffres}. Le
+// compteur est toujours exactement 4 chiffres en fin de chaîne et le jour les 8 chiffres juste
+// avant : on les retrouve ainsi même si le code bus ou le préfixe de l'appareil contiennent
+// eux-mêmes des tirets, plutôt que de découper sur les tirets.
 function extraireJourEtCompteur(numeroTicket: string) {
   return { jour: numeroTicket.slice(0, -5).slice(-8), compteur: numeroTicket.slice(-4) };
 }
@@ -443,7 +444,7 @@ export default function ReceiverPage() {
     // affichent exactement la même date/heure. Le numéro est seulement « regardé » (peek) : rien
     // n'est consommé avant la validation, conformément au cahier des charges.
     const vendueAtClient = new Date().toISOString();
-    const apercu = await store.peekNextTicketNumber(config.service.bus.code, vendueAtClient);
+    const apercu = await store.peekNextTicketNumber(config.service.bus.code, config.service.appareil?.prefixeTicket ?? "", vendueAtClient);
     setVenteEnPreparation({
       troncons, montantGnf: fare.amountGnf, vendueAtClient,
       numeroTicketProvisoire: apercu.numeroTicket, jour: apercu.jour, compteur: apercu.compteur,
@@ -462,6 +463,7 @@ export default function ReceiverPage() {
         serviceId: config.service.id,
         appareilId: config.service.appareil.id,
         busCode: config.service.bus.code,
+        prefixeAppareil: config.service.appareil.prefixeTicket,
         troncons: venteEnPreparation.troncons,
         prixUnitaireGnf: config.tarif.montantGnf,
         montantGnf: venteEnPreparation.montantGnf,

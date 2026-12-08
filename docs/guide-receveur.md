@@ -16,7 +16,7 @@ L'application receveur est prévue pour Android. La connexion se fait sur l'écr
 3. Donner le ticket imprimé au passager. Si l'imprimante est indisponible, la vente reste enregistrée et peut être réimprimée depuis l'historique.
 4. Une réimpression porte la mention `DUPLICATA` et un compteur de réimpressions ; elle ne constitue pas une nouvelle vente.
 
-Le numéro de ticket est créé hors ligne à partir du code du bus et de la date du jour (format `BUS-AAAAMMJJ-0001`), pas du préfixe de l'appareil. Ne pas supprimer les données de l'application ni réinitialiser son stockage avant que les ventes en attente aient été synchronisées.
+Le numéro de ticket est créé hors ligne à partir du code du bus, du préfixe de l'appareil et de la date du jour (format `BUS-PREFIXE-AAAAMMJJ-0001`) : ce préfixe, propre à chaque appareil, évite qu'un remplacement d'appareil en cours de journée ne produise deux fois le même numéro pour le même bus. Ne pas supprimer les données de l'application ni réinitialiser son stockage avant que les ventes en attente aient été synchronisées.
 
 ## Clôturer un trajet
 

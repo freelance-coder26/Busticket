@@ -18,6 +18,7 @@ function venteDeBase(overrides = {}) {
     serviceId: "service-1",
     appareilId: "appareil-1",
     busCode: "AB-1234-GN",
+    prefixeAppareil: "D1",
     troncons: 3,
     prixUnitaireGnf: 2000,
     montantGnf: 6000,
@@ -77,9 +78,9 @@ async function nouveauStore(t) {
 
 test("peekNextTicketNumber est un aperçu rejouable : il ne consomme jamais le compteur", async (t) => {
   const store = await nouveauStore(t);
-  const premierApercu = await store.peekNextTicketNumber("AB-1234-GN", JOUR_1);
-  const secondApercu = await store.peekNextTicketNumber("AB-1234-GN", JOUR_1);
-  assert.equal(premierApercu.numeroTicket, "AB-1234-GN-20261130-0001");
+  const premierApercu = await store.peekNextTicketNumber("AB-1234-GN", "D1", JOUR_1);
+  const secondApercu = await store.peekNextTicketNumber("AB-1234-GN", "D1", JOUR_1);
+  assert.equal(premierApercu.numeroTicket, "AB-1234-GN-D1-20261130-0001");
   assert.deepEqual(premierApercu, secondApercu);
 });
 
@@ -88,25 +89,41 @@ test("createSale incrémente le compteur de façon unique, par bus et par jour",
   const premiere = await store.createSale(venteDeBase());
   const deuxieme = await store.createSale(venteDeBase());
   const troisieme = await store.createSale(venteDeBase());
-  assert.equal(premiere.data.numeroTicket, "AB-1234-GN-20261130-0001");
-  assert.equal(deuxieme.data.numeroTicket, "AB-1234-GN-20261130-0002");
-  assert.equal(troisieme.data.numeroTicket, "AB-1234-GN-20261130-0003");
+  assert.equal(premiere.data.numeroTicket, "AB-1234-GN-D1-20261130-0001");
+  assert.equal(deuxieme.data.numeroTicket, "AB-1234-GN-D1-20261130-0002");
+  assert.equal(troisieme.data.numeroTicket, "AB-1234-GN-D1-20261130-0003");
 });
 
 test("le compteur repart à 0001 pour un nouveau jour, même bus", async (t) => {
   const store = await nouveauStore(t);
   const veille = await store.createSale(venteDeBase({ vendueAtClient: JOUR_1 }));
   const lendemain = await store.createSale(venteDeBase({ vendueAtClient: JOUR_2 }));
-  assert.equal(veille.data.numeroTicket, "AB-1234-GN-20261130-0001");
-  assert.equal(lendemain.data.numeroTicket, "AB-1234-GN-20261201-0001");
+  assert.equal(veille.data.numeroTicket, "AB-1234-GN-D1-20261130-0001");
+  assert.equal(lendemain.data.numeroTicket, "AB-1234-GN-D1-20261201-0001");
 });
 
 test("deux bus distincts ont des compteurs indépendants le même jour", async (t) => {
   const store = await nouveauStore(t);
   const busA = await store.createSale(venteDeBase({ busCode: "AB-1111-GN" }));
   const busB = await store.createSale(venteDeBase({ busCode: "AB-2222-GN" }));
-  assert.equal(busA.data.numeroTicket, "AB-1111-GN-20261130-0001");
-  assert.equal(busB.data.numeroTicket, "AB-2222-GN-20261130-0001");
+  assert.equal(busA.data.numeroTicket, "AB-1111-GN-D1-20261130-0001");
+  assert.equal(busB.data.numeroTicket, "AB-2222-GN-D1-20261130-0001");
+});
+
+// Reproduit la collision visée par l'audit : deux appareils (donc deux bases locales distinctes)
+// utilisés pour le même bus le même jour auraient, sans préfixe, exactement le même compteur local.
+test("deux appareils distincts sur le même bus le même jour ne produisent jamais le même numéro de ticket", async (t) => {
+  const appareilA = await nouveauStore(t);
+  // t.mock.module ne peut être appelé qu'une fois par module mocké dans un même test : le second
+  // appareil réutilise le mock déjà enregistré par nouveauStore ci-dessus pour ouvrir sa propre base
+  // en mémoire, indépendante de celle du premier (comme deux téléphones distincts le seraient).
+  const { SqliteReceiverStore } = await import("./sqlite-receiver-store.js");
+  const appareilB = await SqliteReceiverStore.open();
+  const venteA = await appareilA.createSale(venteDeBase({ prefixeAppareil: "D1" }));
+  const venteB = await appareilB.createSale(venteDeBase({ prefixeAppareil: "D2" }));
+  assert.equal(venteA.data.numeroTicket, "AB-1234-GN-D1-20261130-0001");
+  assert.equal(venteB.data.numeroTicket, "AB-1234-GN-D2-20261130-0001");
+  assert.notEqual(venteA.data.numeroTicket, venteB.data.numeroTicket);
 });
 
 // Contrairement à MemoryReceiverStore (qui vérifie explicitement Map.has avant d'écrire), ici c'est la
@@ -120,8 +137,8 @@ test("un double appui (même clientVenteId) ne crée jamais une seconde vente, e
   await assert.rejects(() => store.createSale(vente));
   // Le compteur n'a pas avancé une seconde fois grâce au rollback : un ticket suivant reprend à 0002.
   const suivante = await store.createSale(venteDeBase());
-  assert.equal(premiere.data.numeroTicket, "AB-1234-GN-20261130-0001");
-  assert.equal(suivante.data.numeroTicket, "AB-1234-GN-20261130-0002");
+  assert.equal(premiere.data.numeroTicket, "AB-1234-GN-D1-20261130-0001");
+  assert.equal(suivante.data.numeroTicket, "AB-1234-GN-D1-20261130-0002");
   assert.equal((await store.getSales()).length, 2);
 });
 

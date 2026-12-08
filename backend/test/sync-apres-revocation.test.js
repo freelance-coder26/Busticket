@@ -60,7 +60,7 @@ test("synchronisation tolérante après révocation du compte receveur", { skip:
   });
   const salePayload = () => ({
     clientVenteId: randomUUID(),
-    numeroTicket: `${bus.code}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-0001`,
+    numeroTicket: `${bus.code}-${device.prefixeTicket}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-0001`,
     serviceId: service.id,
     appareilId: device.id,
     troncons: 3,

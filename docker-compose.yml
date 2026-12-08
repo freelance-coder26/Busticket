@@ -1,5 +1,9 @@
-# Pour le développement et le staging uniquement (voir docs/deploiement-et-sauvegardes.md pour la production).
-# JWT_ACCESS_SECRET peut être surchargé par un fichier .env à la racine, lu automatiquement par docker compose.
+# Pour le développement local UNIQUEMENT — jamais pour un staging ni une production accessible à
+# d'autres personnes que soi (voir docs/deploiement-et-sauvegardes.md pour la production). Le mot de
+# passe PostgreSQL ci-dessous est en clair et JWT_ACCESS_SECRET a une valeur par défaut faible : ce
+# n'est acceptable que parce que ce fichier ne tourne jamais que sur la machine de la personne qui le
+# lance. JWT_ACCESS_SECRET peut être surchargé par un fichier .env à la racine, lu automatiquement par
+# docker compose.
 services:
   postgres:
     image: postgres:16-alpine

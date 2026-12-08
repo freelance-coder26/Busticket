@@ -34,7 +34,7 @@ function envelopper(texte, colonnes = COLONNES) {
  * @param {object} donnees
  * @param {string} donnees.transporteurNom
  * @param {string} donnees.busCode
- * @param {string} donnees.numeroTicket Format {codeBus}-{AAAAMMJJ}-{compteur sur 4 chiffres}.
+ * @param {string} donnees.numeroTicket Format {codeBus}-{préfixeAppareil}-{AAAAMMJJ}-{compteur sur 4 chiffres}.
  * @param {string} donnees.jour AAAAMMJJ (heure de Conakry), repris du numéro de ticket pour le QR code.
  * @param {string} donnees.compteur Compteur sur 4 chiffres, repris du numéro de ticket pour le QR code.
  * @param {string} donnees.ligneNom

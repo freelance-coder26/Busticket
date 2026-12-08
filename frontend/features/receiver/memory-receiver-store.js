@@ -20,11 +20,11 @@ export class MemoryReceiverStore {
     return [...this.configurations.values()].map((configuration) => structuredClone(configuration));
   }
 
-  peekNextTicketNumber(busCode, vendueAtClient) {
+  peekNextTicketNumber(busCode, prefixeAppareil, vendueAtClient) {
     const jour = jourConakry(vendueAtClient);
     const counter = (this.counters.get(`${busCode}|${jour}`) ?? 0) + 1;
     const compteur = String(counter).padStart(4, "0");
-    return { jour, compteur, numeroTicket: `${busCode}-${jour}-${compteur}` };
+    return { jour, compteur, numeroTicket: `${busCode}-${prefixeAppareil}-${jour}-${compteur}` };
   }
 
   async createSale(input) {
@@ -35,10 +35,11 @@ export class MemoryReceiverStore {
     const cle = `${input.busCode}|${jour}`;
     const counter = (this.counters.get(cle) ?? 0) + 1;
     this.counters.set(cle, counter);
+    const { prefixeAppareil, ...donneesVente } = input;
     const sale = {
       data: {
-        ...input,
-        numeroTicket: `${input.busCode}-${jour}-${String(counter).padStart(4, "0")}`,
+        ...donneesVente,
+        numeroTicket: `${input.busCode}-${prefixeAppareil}-${jour}-${String(counter).padStart(4, "0")}`,
         duplicataCount: 0,
       },
       status: "PENDING",

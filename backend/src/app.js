@@ -19,6 +19,7 @@ import journeeRoutes from "./routes/journees.js";
 import dashboardRoutes from "./routes/dashboard.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { requestId } from "./middleware/request-id.js";
+import { accessLog } from "./middleware/access-log.js";
 import { prisma } from "./db.js";
 import { allowedOrigins } from "./config/cors.js";
 import { rateLimitStore } from "./config/rate-limit-store.js";
@@ -28,6 +29,7 @@ const app = express();
 
 app.disable("x-powered-by");
 app.use(requestId);
+app.use(accessLog);
 app.use(helmet());
 app.use(cors({
   origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),

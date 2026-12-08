@@ -8,6 +8,7 @@ const saleInput = (id, overrides = {}) => ({
   appareilId: "device-1",
   serviceId: "service-1",
   busCode: "BUS-1",
+  prefixeAppareil: "D1",
   troncons: 1,
   prixUnitaireGnf: 2000,
   montantGnf: 2000,
@@ -19,24 +20,24 @@ test("les tickets locaux restent uniques même après la création répétée, p
   const store = new MemoryReceiverStore();
   const first = await store.createSale(saleInput("sale-1"));
   const second = await store.createSale(saleInput("sale-2"));
-  assert.equal(first.data.numeroTicket, "BUS-1-20261112-0001");
-  assert.equal(second.data.numeroTicket, "BUS-1-20261112-0002");
+  assert.equal(first.data.numeroTicket, "BUS-1-D1-20261112-0001");
+  assert.equal(second.data.numeroTicket, "BUS-1-D1-20261112-0002");
 });
 
 test("le compteur repart à 0001 le jour suivant, pour le même bus", async () => {
   const store = new MemoryReceiverStore();
   await store.createSale(saleInput("sale-jour-1"));
   const lendemain = await store.createSale(saleInput("sale-jour-2", { vendueAtClient: "2026-11-13T08:00:00.000Z" }));
-  assert.equal(lendemain.data.numeroTicket, "BUS-1-20261113-0001");
+  assert.equal(lendemain.data.numeroTicket, "BUS-1-D1-20261113-0001");
 });
 
 test("peekNextTicketNumber lit le prochain numéro sans consommer le compteur", async () => {
   const store = new MemoryReceiverStore();
-  const apercu = store.peekNextTicketNumber("BUS-1", "2026-11-12T10:00:00.000Z");
-  assert.equal(apercu.numeroTicket, "BUS-1-20261112-0001");
+  const apercu = store.peekNextTicketNumber("BUS-1", "D1", "2026-11-12T10:00:00.000Z");
+  assert.equal(apercu.numeroTicket, "BUS-1-D1-20261112-0001");
   // L'aperçu ne doit rien avoir consommé : la vraie vente reprend le même numéro.
   const vente = await store.createSale(saleInput("sale-apercu"));
-  assert.equal(vente.data.numeroTicket, "BUS-1-20261112-0001");
+  assert.equal(vente.data.numeroTicket, "BUS-1-D1-20261112-0001");
 });
 
 test("un UUID client dupliqué ne crée pas une deuxième vente locale", async () => {

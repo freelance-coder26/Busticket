@@ -136,11 +136,11 @@ test("synchronisation, isolation tenant, annulation et rapports", { skip: !integ
     assert.equal((await configResponse.json()).tarif.montantGnf, 2000);
     const now = new Date();
     const jour = now.toISOString().slice(0, 10).replace(/-/g, "");
-    // Format imposé : {codeBus}-{AAAAMMJJ}-{compteur sur 4 chiffres} ; plus de repères de montée/
-    // descente (vente par boutons de prix, voir services/sales.js).
+    // Format imposé : {codeBus}-{préfixe de l'appareil}-{AAAAMMJJ}-{compteur sur 4 chiffres} ; plus
+    // de repères de montée/descente (vente par boutons de prix, voir services/sales.js).
     const salePayload = (ticketSuffix) => ({
       clientVenteId: randomUUID(),
-      numeroTicket: `${bus.code}-${jour}-${ticketSuffix.padStart(4, "0")}`,
+      numeroTicket: `${bus.code}-${device.prefixeTicket}-${jour}-${ticketSuffix.padStart(4, "0")}`,
       serviceId: service.id,
       appareilId: device.id,
       troncons: 3,

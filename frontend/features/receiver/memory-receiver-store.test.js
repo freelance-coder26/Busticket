@@ -16,6 +16,7 @@ function venteDeBase(overrides = {}) {
     serviceId: "service-1",
     appareilId: "appareil-1",
     busCode: "AB-1234-GN",
+    prefixeAppareil: "D1",
     troncons: 3,
     prixUnitaireGnf: 2000,
     montantGnf: 6000,
@@ -26,9 +27,9 @@ function venteDeBase(overrides = {}) {
 
 test("peekNextTicketNumber est un aperçu rejouable : il ne consomme jamais le compteur", () => {
   const store = new MemoryReceiverStore();
-  const premierApercu = store.peekNextTicketNumber("AB-1234-GN", JOUR_1);
-  const secondApercu = store.peekNextTicketNumber("AB-1234-GN", JOUR_1);
-  assert.equal(premierApercu.numeroTicket, "AB-1234-GN-20261130-0001");
+  const premierApercu = store.peekNextTicketNumber("AB-1234-GN", "D1", JOUR_1);
+  const secondApercu = store.peekNextTicketNumber("AB-1234-GN", "D1", JOUR_1);
+  assert.equal(premierApercu.numeroTicket, "AB-1234-GN-D1-20261130-0001");
   assert.deepEqual(premierApercu, secondApercu);
 });
 
@@ -37,25 +38,38 @@ test("createSale incrémente le compteur de façon unique, par bus et par jour",
   const premiere = await store.createSale(venteDeBase());
   const deuxieme = await store.createSale(venteDeBase());
   const troisieme = await store.createSale(venteDeBase());
-  assert.equal(premiere.data.numeroTicket, "AB-1234-GN-20261130-0001");
-  assert.equal(deuxieme.data.numeroTicket, "AB-1234-GN-20261130-0002");
-  assert.equal(troisieme.data.numeroTicket, "AB-1234-GN-20261130-0003");
+  assert.equal(premiere.data.numeroTicket, "AB-1234-GN-D1-20261130-0001");
+  assert.equal(deuxieme.data.numeroTicket, "AB-1234-GN-D1-20261130-0002");
+  assert.equal(troisieme.data.numeroTicket, "AB-1234-GN-D1-20261130-0003");
 });
 
 test("le compteur repart à 0001 pour un nouveau jour, même bus", async () => {
   const store = new MemoryReceiverStore();
   const veille = await store.createSale(venteDeBase({ vendueAtClient: JOUR_1 }));
   const lendemain = await store.createSale(venteDeBase({ vendueAtClient: JOUR_2 }));
-  assert.equal(veille.data.numeroTicket, "AB-1234-GN-20261130-0001");
-  assert.equal(lendemain.data.numeroTicket, "AB-1234-GN-20261201-0001");
+  assert.equal(veille.data.numeroTicket, "AB-1234-GN-D1-20261130-0001");
+  assert.equal(lendemain.data.numeroTicket, "AB-1234-GN-D1-20261201-0001");
 });
 
 test("deux bus distincts ont des compteurs indépendants le même jour", async () => {
   const store = new MemoryReceiverStore();
   const busA = await store.createSale(venteDeBase({ busCode: "AB-1111-GN" }));
   const busB = await store.createSale(venteDeBase({ busCode: "AB-2222-GN" }));
-  assert.equal(busA.data.numeroTicket, "AB-1111-GN-20261130-0001");
-  assert.equal(busB.data.numeroTicket, "AB-2222-GN-20261130-0001");
+  assert.equal(busA.data.numeroTicket, "AB-1111-GN-D1-20261130-0001");
+  assert.equal(busB.data.numeroTicket, "AB-2222-GN-D1-20261130-0001");
+});
+
+// Reproduit la collision visée par l'audit : deux appareils (donc deux stockages locaux distincts,
+// chacun son propre MemoryReceiverStore) utilisés pour le même bus le même jour auraient, sans
+// préfixe, exactement le même compteur local (chacun reparti de zéro).
+test("deux appareils distincts sur le même bus le même jour ne produisent jamais le même numéro de ticket", async () => {
+  const appareilA = new MemoryReceiverStore();
+  const appareilB = new MemoryReceiverStore();
+  const venteA = await appareilA.createSale(venteDeBase({ appareilId: "appareil-A", prefixeAppareil: "D1" }));
+  const venteB = await appareilB.createSale(venteDeBase({ appareilId: "appareil-B", prefixeAppareil: "D2" }));
+  assert.equal(venteA.data.numeroTicket, "AB-1234-GN-D1-20261130-0001");
+  assert.equal(venteB.data.numeroTicket, "AB-1234-GN-D2-20261130-0001");
+  assert.notEqual(venteA.data.numeroTicket, venteB.data.numeroTicket);
 });
 
 test("un double appui (même clientVenteId) ne crée jamais une seconde vente", async () => {
@@ -65,8 +79,8 @@ test("un double appui (même clientVenteId) ne crée jamais une seconde vente", 
   await assert.rejects(() => store.createSale(vente), /déjà utilisé/);
   // Le compteur n'a pas non plus avancé une seconde fois : un ticket suivant reprend bien à 0002.
   const suivante = await store.createSale(venteDeBase());
-  assert.equal(premiere.data.numeroTicket, "AB-1234-GN-20261130-0001");
-  assert.equal(suivante.data.numeroTicket, "AB-1234-GN-20261130-0002");
+  assert.equal(premiere.data.numeroTicket, "AB-1234-GN-D1-20261130-0001");
+  assert.equal(suivante.data.numeroTicket, "AB-1234-GN-D1-20261130-0002");
   assert.equal((await store.getSales()).length, 2);
 });
 

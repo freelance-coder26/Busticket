@@ -46,7 +46,7 @@ Ne pas utiliser `db:migrate` en production; cette commande est destinée au dév
 
 Planifier une sauvegarde cohérente et chiffrée, stockée hors du serveur de base, avec des droits d'accès restreints. Une sauvegarde de volume/serveur n'est pas un substitut à `pg_dump`.
 
-`backend/scripts/backup.ps1` automatise l'exemple ci-dessous : il vérifie en plus le code de sortie de `pg_dump` ET la taille du fichier produit avant de considérer la sauvegarde réussie (un `pg_dump` interrompu peut sortir en code 0 avec un fichier tronqué). À planifier (tâche planifiée Windows, cron, ou job CI schedulé) :
+`backend/scripts/backup.ps1` automatise l'exemple ci-dessous : il vérifie en plus le code de sortie de `pg_dump` ET la taille du fichier produit avant de considérer la sauvegarde réussie (un `pg_dump` interrompu peut sortir en code 0 avec un fichier tronqué).
 
 ```powershell
 $env:DATABASE_URL = "postgresql://user:password@host:5432/busticket"
@@ -56,6 +56,22 @@ npm run db:backup
 ```
 
 Protéger et transférer le fichier produit (`backend/backups/busticket-AAAAMMJJ-HHMMSS.dump`) vers un stockage chiffré distinct, puis considérer la tâche réussie seulement une fois ce transfert fait. Ne pas inclure `.env` dans l'archive.
+
+### Planification automatique (ne plus dépendre d'une exécution manuelle)
+
+Sur le serveur de production (Windows), exécuter une seule fois, en administrateur, après avoir défini `DATABASE_URL` comme variable d'environnement **système** (pas seulement de session, pour que la tâche planifiée y ait accès) :
+
+```powershell
+[Environment]::SetEnvironmentVariable("DATABASE_URL", "postgresql://user:password@host:5432/busticket", "Machine")
+cd backend
+./scripts/schedule-backup.ps1 -At "03:00"
+```
+
+Cela enregistre une tâche planifiée Windows (`Busticket-Backup-PostgreSQL`) qui exécute `backup.ps1` chaque jour via `scripts/run-backup-and-log.ps1`, un wrapper qui journalise horodatage, sortie et code de sortie dans `backend/backups/backup-tache-planifiee.log` — à vérifier régulièrement, puisqu'aucune alerte automatique n'est envoyée en cas d'échec (pg_dump absent, base injoignable, disque plein…) sans outil d'observabilité branché par ailleurs.
+
+Sur un serveur Linux, l'équivalent est une entrée cron appelant le même wrapper via PowerShell (`pwsh`) si disponible, ou un script shell reproduisant la même logique de journalisation ; les scripts fournis ici ne couvrent que Windows, cohérent avec `backup.ps1`/`restore-test.ps1` déjà écrits en PowerShell.
+
+Le transfert vers un stockage chiffré distinct (voir ci-dessus) reste, lui, une étape séparée à automatiser selon la solution de stockage retenue par l'équipe.
 
 ## Test de restauration
 
@@ -68,6 +84,12 @@ npm run db:restore-test -- -DumpFile ./backups/busticket-AAAAMMJJ-HHMMSS.dump
 ```
 
 Restaurer régulièrement (voir la fréquence que l'équipe retient), puis supprimer la base de test selon la procédure retenue. Documenter la date, le résultat, la durée de restauration et les éventuels écarts affichés par le script. Définir une fréquence et une durée de rétention adaptées aux obligations de l'exploitation.
+
+## Observabilité
+
+Chaque requête HTTP est journalisée en JSON structuré sur la sortie standard (`backend/src/middleware/access-log.js`) : méthode, route, code de statut, durée en millisecondes, horodatage et `requestId` (le même identifiant de corrélation que celui renvoyé au client dans l'en-tête `x-request-id` et déjà utilisé par `error-handler.js` pour les erreurs serveur). Aucun compte ni service tiers n'est nécessaire : rediriger la sortie standard du processus Node vers un fichier ou l'agrégateur de logs de la plateforme d'hébergement suffit à l'exploiter.
+
+Ce journal ne remplace pas un outil d'alerting : il faut le consulter (ou le brancher à un outil existant côté infrastructure) pour détecter un pic d'erreurs 5xx ou de latence. Il est volontairement minimal — l'ajout d'un service d'observabilité tiers (métriques, traces, alertes) reste un choix à part, à faire si le volume de trafic le justifie.
 
 ## Retrait d'un transporteur
 
