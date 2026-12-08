@@ -55,14 +55,28 @@ test("chauffeurs : attribution, remplacement, dates, isolation et statuts calcul
     // Validation : le téléphone doit respecter le format guinéen.
     const badPhone = await call("POST", "/chauffeurs", token, { nomComplet: "Chauffeur Test", telephone: "0622334455" });
     assert.equal(badPhone.status, 400);
+    // Validation : une date de naissance dans le futur est refusée.
+    const futureBirth = await call("POST", "/chauffeurs", token, {
+      nomComplet: "Chauffeur Test", telephone: "+224 623 00 00 00", dateNaissance: "2099-01-01",
+    });
+    assert.equal(futureBirth.status, 400);
 
     const chauffeurUn = (await (await call("POST", "/chauffeurs", token, {
-      nomComplet: "Chauffeur Un", telephone: "+224 623 90 41 18",
+      nomComplet: "Chauffeur Un", telephone: "+224 623 90 41 18", adresse: "Hamdallaye, Conakry", dateNaissance: "1990-05-12", numeroPermis: "GN-12345",
     })).json()).chauffeur;
     assert.equal(chauffeurUn.statut, "SANS_BUS");
+    // Matricule assigné par le serveur, jamais fourni par le client : séquentiel par transporteur.
+    assert.equal(chauffeurUn.matricule, "CH-0001");
+    assert.equal(chauffeurUn.adresse, "Hamdallaye, Conakry");
+    assert.equal(chauffeurUn.dateNaissance, "1990-05-12");
+    assert.equal(chauffeurUn.numeroPermis, "GN-12345");
     const chauffeurDeux = (await (await call("POST", "/chauffeurs", token, {
       nomComplet: "Chauffeur Deux", telephone: "+224 624 11 22 33",
     })).json()).chauffeur;
+    // Adresse/date de naissance/numéro de permis facultatifs : absents ici, la fiche reste valide.
+    assert.equal(chauffeurDeux.matricule, "CH-0002");
+    assert.equal(chauffeurDeux.adresse, null);
+    assert.equal(chauffeurDeux.dateNaissance, null);
 
     const compteursInitiaux = await listChauffeurs(token);
     assert.deepEqual(compteursInitiaux.compteurs, { tous: 2, enPoste: 0, sansBus: 2, inactifs: 0 });
@@ -122,10 +136,10 @@ test("chauffeurs : attribution, remplacement, dates, isolation et statuts calcul
 
     // dateFin exclusive : un remplacement un jour différent clôture (sans supprimer) l'ancienne ligne.
     const chauffeurTrois = await prisma.chauffeur.create({
-      data: { transporteurId: carrier.id, nomComplet: "Chauffeur Trois", telephone: "+224 625 22 33 44" },
+      data: { transporteurId: carrier.id, nomComplet: "Chauffeur Trois", telephone: "+224 625 22 33 44", matricule: "CH-TEST-3" },
     });
     const chauffeurQuatre = await prisma.chauffeur.create({
-      data: { transporteurId: carrier.id, nomComplet: "Chauffeur Quatre", telephone: "+224 626 33 44 55" },
+      data: { transporteurId: carrier.id, nomComplet: "Chauffeur Quatre", telephone: "+224 626 33 44 55", matricule: "CH-TEST-4" },
     });
     const ilYACinqJours = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10);
     const ancienneAttribution = await prisma.attributionChauffeur.create({
@@ -147,6 +161,19 @@ test("chauffeurs : attribution, remplacement, dates, isolation et statuts calcul
     assert.equal(findIn(await listChauffeurs(token), chauffeurQuatre.id).statut, "SANS_BUS");
     const ligneQuatreApres = await prisma.attributionChauffeur.findFirst({ where: { busId: busB.id, chauffeurId: chauffeurQuatre.id } });
     assert.equal(ligneQuatreApres, null);
+
+    // Modifier adresse/date de naissance/numéro de permis, puis les effacer explicitement (null).
+    const updateFiche = await call("PATCH", `/chauffeurs/${chauffeurUn.id}`, token, {
+      adresse: "Kaloum, Conakry", dateNaissance: "1988-02-20", numeroPermis: "GN-99999",
+    });
+    assert.equal(updateFiche.status, 200);
+    const chauffeurUnApresMaj = (await updateFiche.json()).chauffeur;
+    assert.equal(chauffeurUnApresMaj.adresse, "Kaloum, Conakry");
+    assert.equal(chauffeurUnApresMaj.dateNaissance, "1988-02-20");
+    assert.equal(chauffeurUnApresMaj.numeroPermis, "GN-99999");
+    assert.equal(chauffeurUnApresMaj.matricule, "CH-0001", "le matricule ne change jamais après coup");
+    const clearFiche = await call("PATCH", `/chauffeurs/${chauffeurUn.id}`, token, { dateNaissance: null });
+    assert.equal((await clearFiche.json()).chauffeur.dateNaissance, null);
 
     // Désactiver un chauffeur clôture son attribution en cours, et un chauffeur inactif est refusé à l'attribution.
     const deactivateChauffeur = await call("PATCH", `/chauffeurs/${chauffeurDeux.id}`, token, { actif: false });

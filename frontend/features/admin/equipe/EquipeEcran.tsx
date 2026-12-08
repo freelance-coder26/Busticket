@@ -144,6 +144,9 @@ function ChauffeursOnglet({ showForm, onCloseForm, onCount, requestConfirm, setE
   const [editing, setEditing] = useState<Chauffeur | null>(null);
   const [nom, setNom] = useState("");
   const [telephone, setTelephone] = useState("");
+  const [adresse, setAdresse] = useState("");
+  const [dateNaissance, setDateNaissance] = useState("");
+  const [numeroPermis, setNumeroPermis] = useState("");
   const [changingBus, setChangingBus] = useState<Chauffeur | null>(null);
   const [remplacement, setRemplacement] = useState<null | {
     chauffeurId: string; chauffeurNom: string; busId: string; busLabel: string;
@@ -187,6 +190,9 @@ function ChauffeursOnglet({ showForm, onCloseForm, onCount, requestConfirm, setE
     setEditing(null);
     setNom("");
     setTelephone("");
+    setAdresse("");
+    setDateNaissance("");
+    setNumeroPermis("");
     onCloseForm();
   }, [onCloseForm]);
 
@@ -194,10 +200,16 @@ function ChauffeursOnglet({ showForm, onCloseForm, onCount, requestConfirm, setE
     event.preventDefault();
     setLoading(true);
     try {
+      // Facultatifs : absents du corps à la création s'ils sont vides (le serveur refuse null hors
+      // modification), mais explicitement remis à null en modification pour permettre de les effacer.
+      const champsFacultatifs: Record<string, string | null> = {};
+      if (adresse.trim() || editing) champsFacultatifs.adresse = adresse.trim() || null;
+      if (dateNaissance || editing) champsFacultatifs.dateNaissance = dateNaissance || null;
+      if (numeroPermis.trim() || editing) champsFacultatifs.numeroPermis = numeroPermis.trim() || null;
       if (editing) {
-        await apiRequest(`/chauffeurs/${editing.id}`, { method: "PATCH", body: { nomComplet: nom.trim(), telephone: telephone.trim() } });
+        await apiRequest(`/chauffeurs/${editing.id}`, { method: "PATCH", body: { nomComplet: nom.trim(), telephone: telephone.trim(), ...champsFacultatifs } });
       } else {
-        await apiRequest("/chauffeurs", { method: "POST", body: { nomComplet: nom.trim(), telephone: telephone.trim() } });
+        await apiRequest("/chauffeurs", { method: "POST", body: { nomComplet: nom.trim(), telephone: telephone.trim(), ...champsFacultatifs } });
       }
       closeForm();
       await load();
@@ -267,9 +279,15 @@ function ChauffeursOnglet({ showForm, onCloseForm, onCount, requestConfirm, setE
           editing={editing !== null}
           nom={nom}
           telephone={telephone}
+          adresse={adresse}
+          dateNaissance={dateNaissance}
+          numeroPermis={numeroPermis}
           loading={loading}
           onNomChange={setNom}
           onTelephoneChange={setTelephone}
+          onAdresseChange={setAdresse}
+          onDateNaissanceChange={setDateNaissance}
+          onNumeroPermisChange={setNumeroPermis}
           onSubmit={submitForm}
           onClose={closeForm}
         />
@@ -305,7 +323,7 @@ function ChauffeursOnglet({ showForm, onCloseForm, onCount, requestConfirm, setE
             <thead><tr><th>CHAUFFEUR</th><th>TÉLÉPHONE</th><th>BUS ATTRIBUÉ</th><th>DEPUIS LE</th><th>STATUT</th><th /></tr></thead>
             <tbody>{rows.map((chauffeur) => (
               <tr key={chauffeur.id}>
-                <td><div className="table-person"><span className="avatar">{initiales(chauffeur.nomComplet)}</span><strong>{chauffeur.nomComplet}</strong></div></td>
+                <td><div className="table-person"><span className="avatar">{initiales(chauffeur.nomComplet)}</span><div><strong>{chauffeur.nomComplet}</strong><small className="table-sub">{chauffeur.matricule}</small></div></div></td>
                 <td>{chauffeur.telephone}</td>
                 <td>
                   {chauffeur.bus ? (
@@ -336,7 +354,17 @@ function ChauffeursOnglet({ showForm, onCloseForm, onCount, requestConfirm, setE
                   <RowMenu
                     label={`Actions pour ${chauffeur.nomComplet}`}
                     actions={[
-                      { label: "Modifier", onClick: () => { setEditing(chauffeur); setNom(chauffeur.nomComplet); setTelephone(chauffeur.telephone); } },
+                      {
+                        label: "Modifier",
+                        onClick: () => {
+                          setEditing(chauffeur);
+                          setNom(chauffeur.nomComplet);
+                          setTelephone(chauffeur.telephone);
+                          setAdresse(chauffeur.adresse ?? "");
+                          setDateNaissance(chauffeur.dateNaissance ?? "");
+                          setNumeroPermis(chauffeur.numeroPermis ?? "");
+                        },
+                      },
                       chauffeur.bus && chauffeur.actif ? { label: "Changer de bus", onClick: () => setChangingBus(chauffeur) } : null,
                       chauffeur.bus ? { label: "Retirer du bus", onClick: () => requestConfirm(`Retirer ${chauffeur.nomComplet} de ${chauffeur.bus!.code} ?`, () => void retirerDuBus(chauffeur)) } : null,
                       {
@@ -431,9 +459,13 @@ function AttributionConfirmDialog({ state, onCancel, onConfirm }: {
 
 // Formulaire d'ajout/modification d'un chauffeur, en fenêtre modale : masqué tant que le bouton
 // « + Ajouter un chauffeur » (ou « Modifier ») n'a pas été actionné (section 4 du cahier des charges).
-function ChauffeurFormDialog({ editing, nom, telephone, loading, onNomChange, onTelephoneChange, onSubmit, onClose }: {
-  editing: boolean; nom: string; telephone: string; loading: boolean;
+function ChauffeurFormDialog({
+  editing, nom, telephone, adresse, dateNaissance, numeroPermis, loading,
+  onNomChange, onTelephoneChange, onAdresseChange, onDateNaissanceChange, onNumeroPermisChange, onSubmit, onClose,
+}: {
+  editing: boolean; nom: string; telephone: string; adresse: string; dateNaissance: string; numeroPermis: string; loading: boolean;
   onNomChange: (value: string) => void; onTelephoneChange: (value: string) => void;
+  onAdresseChange: (value: string) => void; onDateNaissanceChange: (value: string) => void; onNumeroPermisChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void; onClose: () => void;
 }) {
   return (
@@ -441,6 +473,10 @@ function ChauffeurFormDialog({ editing, nom, telephone, loading, onNomChange, on
       <form className="form-grid" onSubmit={onSubmit}>
         <Field label="Nom complet" value={nom} onChange={(event) => onNomChange(event.target.value)} required autoFocus />
         <Field label="Téléphone" placeholder="+224 6XX XX XX XX" value={telephone} onChange={(event) => onTelephoneChange(event.target.value)} required />
+        <Field label="Adresse (facultatif)" value={adresse} onChange={(event) => onAdresseChange(event.target.value)} />
+        <Field label="Date de naissance (facultatif)" type="date" value={dateNaissance} onChange={(event) => onDateNaissanceChange(event.target.value)} />
+        <Field label="Numéro de permis (facultatif)" value={numeroPermis} onChange={(event) => onNumeroPermisChange(event.target.value)} />
+        {!editing && <p className="muted">Le matricule est généré automatiquement à la création.</p>}
         <div className="form-actions">
           <Button variant="quiet" type="button" onClick={onClose}>Annuler</Button>
           <Button type="submit" disabled={loading}>{editing ? "Enregistrer" : "Ajouter un chauffeur"}</Button>

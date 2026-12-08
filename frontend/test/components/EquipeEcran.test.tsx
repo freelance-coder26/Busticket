@@ -79,8 +79,8 @@ test("l'onglet Chauffeurs affiche le statut calculé (en poste / sans bus) et le
     ["/api/chauffeurs", {
       page: 1, limite: 50, total: 2,
       chauffeurs: [
-        { id: "c1", nomComplet: "Alpha Barry", telephone: "+224 664 30 18 52", actif: true, statut: "EN_POSTE", bus: { id: "b1", code: "C07", nom: "Bus 1" }, depuisLe: "2026-10-12", createdAt: "2026-01-01" },
-        { id: "c2", nomComplet: "Aboubacar Soumah", telephone: "+224 623 90 41 18", actif: true, statut: "SANS_BUS", bus: null, depuisLe: null, createdAt: "2026-01-01" },
+        { id: "c1", nomComplet: "Alpha Barry", telephone: "+224 664 30 18 52", matricule: "CH-0001", adresse: null, dateNaissance: null, numeroPermis: null, actif: true, statut: "EN_POSTE", bus: { id: "b1", code: "C07", nom: "Bus 1" }, depuisLe: "2026-10-12", createdAt: "2026-01-01" },
+        { id: "c2", nomComplet: "Aboubacar Soumah", telephone: "+224 623 90 41 18", matricule: "CH-0002", adresse: null, dateNaissance: null, numeroPermis: null, actif: true, statut: "SANS_BUS", bus: null, depuisLe: null, createdAt: "2026-01-01" },
       ],
       compteurs: { tous: 2, enPoste: 1, sansBus: 1, inactifs: 0 },
     }],

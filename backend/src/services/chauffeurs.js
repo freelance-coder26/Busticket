@@ -7,8 +7,9 @@ import { writeAudit } from "./audit.js";
 import { dateJourConakry } from "../utils/jour-conakry.js";
 
 // Stocké en colonne DATE (sans heure) : minuit UTC, car Africa/Conakry = UTC toute l'année
-// (même convention que utils/jour-conakry.js).
-function dateUniquementUtc(dateJour) {
+// (même convention que utils/jour-conakry.js). Exportée : aussi utilisée par routes/chauffeurs.js pour
+// la date de naissance, qui n'a pas de lien avec un trajet ou un fuseau mais partage le même stockage.
+export function dateUniquementUtc(dateJour) {
   return new Date(`${dateJour}T00:00:00.000Z`);
 }
 

@@ -25,6 +25,16 @@ export const telephoneGuineenSchema = z
 // Date calendaire (AAAA-MM-JJ) sans heure, utilisée pour les bornes d'une attribution chauffeur ↔ bus
 // (voir services/chauffeurs.js : la notion d'heure n'existe pas pour ce cahier des charges).
 export const dateJourSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La date doit être au format AAAA-MM-JJ.");
+// Adresse et numéro de permis du chauffeur : champs libres facultatifs, sans format imposé (pas de
+// nomenclature guinéenne standard pour un numéro de permis, à la différence du téléphone).
+export const adresseSchema = z.string().trim().min(1).max(200);
+export const numeroPermisSchema = z.string().trim().min(1).max(40);
+// Date de naissance du chauffeur (AAAA-MM-JJ) : seule contrainte imposée, être dans le passé — aucun
+// âge minimal demandé (hors périmètre métier).
+export const dateNaissanceSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "La date de naissance doit être au format AAAA-MM-JJ.")
+  .refine((value) => new Date(`${value}T00:00:00.000Z`).getTime() < Date.now(), "La date de naissance doit être dans le passé.");
 
 // Mots de passe triviaux refusés en plus de la longueur minimale (voir POST /auth/changer-mot-de-passe,
 // seule route où une personne choisit elle-même son mot de passe — les mots de passe provisoires sont

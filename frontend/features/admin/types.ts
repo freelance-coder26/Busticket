@@ -31,6 +31,11 @@ export type Chauffeur = {
   id: string;
   nomComplet: string;
   telephone: string;
+  // Assigné par le serveur à la création, jamais saisi (voir backend/src/routes/chauffeurs.js, nextMatricule).
+  matricule: string;
+  adresse: string | null;
+  dateNaissance: string | null;
+  numeroPermis: string | null;
   actif: boolean;
   statut: StatutChauffeur;
   bus: { id: string; code: string; nom: string } | null;

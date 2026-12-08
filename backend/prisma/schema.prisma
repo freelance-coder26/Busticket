@@ -348,12 +348,19 @@ model Chauffeur {
   transporteurId String                 @db.Uuid
   nomComplet     String
   telephone      String
+  // Assigné par le serveur à la création, jamais saisi (voir nextMatricule dans routes/chauffeurs.js) :
+  // séquentiel par transporteur, format "CH-0001".
+  matricule      String
+  adresse        String?
+  dateNaissance  DateTime?              @db.Date
+  numeroPermis   String?
   actif          Boolean                @default(true)
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
   transporteur   Transporteur           @relation(fields: [transporteurId], references: [id], onDelete: Restrict)
   attributions   AttributionChauffeur[]
 
+  @@unique([transporteurId, matricule])
   @@index([transporteurId, actif])
 }
 

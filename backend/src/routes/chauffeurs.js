@@ -5,10 +5,12 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
-import { attribuerChauffeur, cloturerAttributionDuChauffeur, retirerChauffeurDuBus } from "../services/chauffeurs.js";
+import { attribuerChauffeur, cloturerAttributionDuChauffeur, dateUniquementUtc, retirerChauffeurDuBus } from "../services/chauffeurs.js";
 import { HttpError } from "../utils/http-error.js";
 import { parsePagination } from "../utils/pagination.js";
-import { dateJourSchema, idSchema, nomSchema, parseBody, telephoneGuineenSchema } from "../utils/validation.js";
+import {
+  adresseSchema, dateJourSchema, dateNaissanceSchema, idSchema, nomSchema, numeroPermisSchema, parseBody, telephoneGuineenSchema,
+} from "../utils/validation.js";
 import { auditedUpdate, tenantId } from "./shared.js";
 
 const router = Router();
@@ -28,12 +30,24 @@ function serialize(chauffeur) {
     id: chauffeur.id,
     nomComplet: chauffeur.nomComplet,
     telephone: chauffeur.telephone,
+    matricule: chauffeur.matricule,
+    adresse: chauffeur.adresse,
+    dateNaissance: chauffeur.dateNaissance ? chauffeur.dateNaissance.toISOString().slice(0, 10) : null,
+    numeroPermis: chauffeur.numeroPermis,
     actif: chauffeur.actif,
     statut: statutChauffeur(chauffeur),
     bus: attribution ? attribution.bus : null,
     depuisLe: attribution ? attribution.dateDebut.toISOString().slice(0, 10) : null,
     createdAt: chauffeur.createdAt,
   };
+}
+
+// Jamais saisi : séquentiel par transporteur, format "CH-0001" (voir le commentaire sur
+// Chauffeur.matricule dans schema.prisma). `transaction` doit être celle qui écrira ensuite, pour que
+// le compte lu reste cohérent avec l'insertion.
+async function nextMatricule(transaction, tenant) {
+  const total = await transaction.chauffeur.count({ where: { transporteurId: tenant } });
+  return `CH-${String(total + 1).padStart(4, "0")}`;
 }
 
 router.get("/chauffeurs", authenticate, authorize("chauffeurs"), async (request, response) => {
@@ -78,14 +92,21 @@ router.post("/chauffeurs", authenticate, authorize("chauffeurs"), async (request
   const input = parseBody(z.object({
     nomComplet: nomSchema,
     telephone: telephoneGuineenSchema,
+    adresse: adresseSchema.optional(),
+    dateNaissance: dateNaissanceSchema.optional(),
+    numeroPermis: numeroPermisSchema.optional(),
   }).strict(), request.body);
+  const { dateNaissance, ...reste } = input;
   const tenant = tenantId(request);
   const chauffeur = await prisma.$transaction(async (transaction) => {
-    const created = await transaction.chauffeur.create({ data: { ...input, transporteurId: tenant } });
+    const matricule = await nextMatricule(transaction, tenant);
+    const created = await transaction.chauffeur.create({
+      data: { ...reste, ...(dateNaissance ? { dateNaissance: dateUniquementUtc(dateNaissance) } : {}), matricule, transporteurId: tenant },
+    });
     await auditedUpdate(transaction, request, "Chauffeur", created.id, null, created);
     return created;
   });
-  response.status(201).json({ chauffeur: { ...chauffeur, statut: "SANS_BUS", bus: null, depuisLe: null } });
+  response.status(201).json({ chauffeur: serialize({ ...chauffeur, attributions: [] }) });
 });
 
 router.patch("/chauffeurs/:id", authenticate, authorize("chauffeurs"), async (request, response) => {
@@ -93,13 +114,18 @@ router.patch("/chauffeurs/:id", authenticate, authorize("chauffeurs"), async (re
   const input = parseBody(z.object({
     nomComplet: nomSchema.optional(),
     telephone: telephoneGuineenSchema.optional(),
+    adresse: adresseSchema.nullable().optional(),
+    dateNaissance: dateNaissanceSchema.nullable().optional(),
+    numeroPermis: numeroPermisSchema.nullable().optional(),
     actif: z.boolean().optional(),
   }).strict().refine((value) => Object.keys(value).length > 0), request.body);
+  const { dateNaissance, ...reste } = input;
+  const data = "dateNaissance" in input ? { ...reste, dateNaissance: dateNaissance ? dateUniquementUtc(dateNaissance) : null } : reste;
   const tenant = tenantId(request);
   const updated = await prisma.$transaction(async (transaction) => {
     const before = await transaction.chauffeur.findFirst({ where: { id, transporteurId: tenant } });
     if (!before) throw new HttpError(404, "Chauffeur introuvable.", "CHAUFFEUR_INTROUVABLE");
-    const after = await transaction.chauffeur.update({ where: { id }, data: input });
+    const after = await transaction.chauffeur.update({ where: { id }, data });
     // Désactiver un chauffeur clôture son attribution en cours (section 2 : il devient « Sans bus »
     // avant de devenir « Inactif », le bus redevient immédiatement disponible).
     if (input.actif === false && before.actif) {
@@ -112,14 +138,7 @@ router.patch("/chauffeurs/:id", authenticate, authorize("chauffeurs"), async (re
     where: { chauffeurId: id, dateFin: null },
     include: { bus: { select: SELECT_BUS } },
   });
-  response.json({
-    chauffeur: {
-      ...updated,
-      statut: !updated.actif ? "INACTIF" : attribution ? "EN_POSTE" : "SANS_BUS",
-      bus: attribution ? attribution.bus : null,
-      depuisLe: attribution ? attribution.dateDebut.toISOString().slice(0, 10) : null,
-    },
-  });
+  response.json({ chauffeur: serialize({ ...updated, attributions: attribution ? [attribution] : [] }) });
 });
 
 // Attribution ou remplacement : en cas de conflit (bus déjà conduit, ou chauffeur déjà sur un autre
