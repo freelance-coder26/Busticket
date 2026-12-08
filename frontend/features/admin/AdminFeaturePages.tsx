@@ -337,7 +337,7 @@ export default function AdminFeaturePages() {
       <Panel><PanelTitle title="Lignes configurées" count={filteredLineRows.length} />
         {filteredLineRows.length === 0 ? <Empty>{lineSearch.trim() ? "Aucun résultat pour cette recherche." : undefined}</Empty> : <Table><thead><tr><th>LIGNE</th><th>REPÈRES</th><th>STATUT</th><th /></tr></thead><tbody>{filteredLineRows.map((line) => <tr key={line.id}>
           <td><strong>{line.nom}</strong></td><td>{line.reperes.map((stop) => stop.nom).join(" → ")}</td><td><Status active={line.actif} /></td>
-          <td className="row-actions">
+          <td className="row-actions lignes-row-actions">
             <Button variant="quiet" onClick={() => { setEditingLine(line); setValue("nom", line.nom); setStops(line.reperes.map((stop) => ({ ...stop }))); clearNetworkValidation(); }}>Modifier</Button>
             <Button variant="quiet" onClick={() => requestConfirm(`Confirmer la ${line.actif ? "désactivation" : "activation"} de la ligne ${line.nom} ?`, () => void runAction(`/lignes/${line.id}`, "PATCH", { actif: !line.actif }, line.actif ? "Ligne désactivée." : "Ligne activée."))}>{line.actif ? "Désactiver" : "Activer"}</Button>
             <Button variant="danger" onClick={() => requestConfirm(`Supprimer la ligne ${line.nom} ?`, () => void runAction(`/lignes/${line.id}`, "DELETE", undefined, "Ligne supprimée."))}>Supprimer</Button>

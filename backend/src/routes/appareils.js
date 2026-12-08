@@ -1,4 +1,5 @@
-// Les appareils attribués fournissent un préfixe stable pour numéroter les tickets hors connexion.
+// Le numéro de ticket ne dépend plus du préfixe de l'appareil mais du bus (voir services/sales.js) ;
+// l'appareil reste surtout une unité de vente attribuée à un receveur, revérifiée à la synchronisation.
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";

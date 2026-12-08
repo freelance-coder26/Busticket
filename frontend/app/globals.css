@@ -198,6 +198,9 @@ td strong { color: var(--ink); font-weight: 700; }
 .table-person { display: flex; align-items: center; gap: 10px; }
 .row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 5px; white-space: nowrap; }
 .row-actions .button { min-height: 34px; padding: 0 9px; font-size: 11px; }
+/* Modifier / Désactiver / Activer / Supprimer (page Lignes) : largeurs égalisées sur la plus longue
+   étiquette ("Désactiver"), sinon chaque bouton garde la largeur de son propre texte. */
+.lignes-row-actions .button { min-width: 84px; }
 .status { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 20px; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .status::before { width: 5px; height: 5px; border-radius: 50%; content: ""; }
 .status-active { color: var(--positive-text); background: #e8faf1; }
@@ -445,7 +448,10 @@ td strong { color: var(--ink); font-weight: 700; }
   .form-grid { grid-template-columns: 1fr; gap: 12px; }
   .row-actions { justify-content: flex-start; }
   .page-footer { padding: 13px 15px; font-size: 10px; }
-  
+  /* Simulateur de prix (page Lignes) : reste utile sur desktop/tablette, mais en plus du formulaire
+     principal (nom + repères) il fait déborder la boîte modale sur mobile — masqué sur cette largeur. */
+  .simulator-panel { display: none; }
+
 }
 @media (max-width: 420px) {
   .topbar { padding: 0 13px; }

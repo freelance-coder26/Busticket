@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 
@@ -24,6 +24,14 @@ const sourceSerif = Source_Serif_4({
 export const metadata: Metadata = {
   title: "Administration | Magbana",
   description: "Administration sécurisée de la billetterie de bus.",
+};
+
+// Sans cette déclaration, un téléphone (navigateur ou WebView Android/Capacitor) rend la page avec
+// une largeur virtuelle desktop (~980px) et zoome pour tout faire rentrer : aucune media query
+// mobile (globals.css, max-width 760px/420px) ne se déclenche alors réellement sur l'appareil.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
