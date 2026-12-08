@@ -16,6 +16,13 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    # Filet de sécurité dev/staging : un service qui dérive (fuite, boucle) ne doit pas saturer la
+    # machine hôte. Honoré par `docker compose up` directement (pas seulement en mode Swarm).
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
 
   api:
     build: ./backend
@@ -30,6 +37,11 @@ services:
     ports:
       - "3001:3001"
     command: sh -c "npx prisma migrate deploy && node server.js"
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
 
 volumes:
   postgres-data:

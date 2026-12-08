@@ -14,6 +14,10 @@ export const MARGE_POINTS = 20;
 export const ZONE_UTILE_POINTS = LARGEUR_TOTALE_POINTS - 2 * MARGE_POINTS; // 344
 export const COLONNE_POINTS = 12;
 export const COLONNES = Math.floor(ZONE_UTILE_POINTS / COLONNE_POINTS); // 28
+// Hauteur de canevas hors écran, généreuse, pour mesurer la hauteur réelle avant le dessin final :
+// partagée par l'aperçu écran (TicketPreview.tsx) et la rastérisation d'impression (raster-ticket.js),
+// qui doivent dessiner dans un canevas de même taille pour rester garantis identiques.
+export const HAUTEUR_BROUILLON_MAX_POINTS = 1200;
 
 /** Tronque proprement une ligne à `colonnes` caractères maximum (jamais de dépassement). */
 function tronquer(texte, colonnes = COLONNES) {

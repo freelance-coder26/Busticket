@@ -82,6 +82,21 @@ export const openApiDocument = {
     "/auth/me": {
       get: { summary: "Profil de l'utilisateur authentifié", responses: { 200: { description: "Utilisateur courant" } } },
     },
+    "/auth/changer-mot-de-passe": {
+      post: {
+        summary: "Change le mot de passe de l'utilisateur authentifié (seule route qui lève doitChangerMotDePasse)",
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { type: "object", required: ["motDePasseActuel", "nouveauMotDePasse"], properties: { motDePasseActuel: { type: "string" }, nouveauMotDePasse: { type: "string", minLength: 8 } } } } },
+        },
+        responses: {
+          200: { description: "Mot de passe changé : utilisateur renvoyé" },
+          400: errorResponse("Nouveau mot de passe trop faible ou identique à l'actuel"),
+          401: errorResponse("Mot de passe actuel incorrect"),
+          429: errorResponse("Trop de tentatives"),
+        },
+      },
+    },
     "/transporteurs": {
       get: { summary: "Liste des transporteurs (plateforme uniquement)", responses: { 200: { description: "Liste" } } },
       post: { summary: "Créer un transporteur et son compte principal (plateforme uniquement)", responses: { 201: { description: "Créé" } } },

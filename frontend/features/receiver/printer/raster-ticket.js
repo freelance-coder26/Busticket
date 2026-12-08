@@ -4,11 +4,10 @@
  * image 1 bit (noir/blanc pur, sans gris) et envoyé en ESC/POS raster (GS v 0). Cela évite tout
  * problème d'accents français : on envoie des pixels, jamais du texte interprété par l'imprimante.
  */
-import { LARGEUR_TOTALE_POINTS } from "../ticket/construireTicket.js";
+import { HAUTEUR_BROUILLON_MAX_POINTS, LARGEUR_TOTALE_POINTS } from "../ticket/construireTicket.js";
 import { dessinerTicket } from "../ticket/dessiner.js";
 import { construireMatriceQr } from "../ticket/qr.js";
 
-const HAUTEUR_MAX_ESTIMEE_POINTS = 1200;
 const SEUIL_NOIR = 128; // luminance 0-255 ; en dessous : noir. Pas de demi-teintes (cahier des charges).
 
 function creerCanvasHorsEcran(largeur, hauteur) {
@@ -29,9 +28,9 @@ function fondBlanc(ctx, largeur, hauteur) {
 
 /** Dessine le ticket deux fois : une première passe mesure sa hauteur réelle, la seconde dessine à la bonne taille. */
 function dessinerSurCanevas(ticket, qr, options) {
-  const brouillon = creerCanvasHorsEcran(LARGEUR_TOTALE_POINTS, HAUTEUR_MAX_ESTIMEE_POINTS);
+  const brouillon = creerCanvasHorsEcran(LARGEUR_TOTALE_POINTS, HAUTEUR_BROUILLON_MAX_POINTS);
   const ctxBrouillon = brouillon.getContext("2d");
-  fondBlanc(ctxBrouillon, LARGEUR_TOTALE_POINTS, HAUTEUR_MAX_ESTIMEE_POINTS);
+  fondBlanc(ctxBrouillon, LARGEUR_TOTALE_POINTS, HAUTEUR_BROUILLON_MAX_POINTS);
   const hauteur = dessinerTicket(ctxBrouillon, ticket, qr, options);
 
   const canvas = creerCanvasHorsEcran(LARGEUR_TOTALE_POINTS, hauteur);

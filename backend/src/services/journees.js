@@ -41,7 +41,8 @@ async function trajetsEnAttente(db, tenant, receveurId) {
   const parJour = new Map();
   for (const service of candidats) {
     const jour = dateJourConakry(service.debutAt);
-    (parJour.get(jour) ?? parJour.set(jour, []).get(jour)).push(service);
+    if (!parJour.has(jour)) parJour.set(jour, []);
+    parJour.get(jour).push(service);
   }
   return parJour;
 }

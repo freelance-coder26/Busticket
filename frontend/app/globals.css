@@ -948,3 +948,14 @@ td strong { color: var(--ink); font-weight: 700; }
   .receiver-history article > div:last-of-type { text-align: left; }
   .receiver-history span { max-width: 100%; }
 }
+
+/* Respecte la préférence système "mouvement réduit" : les transitions (tiroir sidebar, boutons de prix,
+   interrupteurs…) deviennent quasi instantanées plutôt que désactivées, pour garder un retour visuel
+   sans l'effet de glissement/fondu. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.001ms !important;
+    animation-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

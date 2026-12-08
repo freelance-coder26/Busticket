@@ -4,11 +4,9 @@
 // l'impression raster (printer/raster-ticket.js) : aperçu et papier sont donc garantis identiques,
 // puisqu'aucun des deux ne recalcule sa propre mise en page.
 import { useEffect, useRef } from "react";
-import { construireTicket, LARGEUR_TOTALE_POINTS } from "./construireTicket.js";
+import { construireTicket, HAUTEUR_BROUILLON_MAX_POINTS, LARGEUR_TOTALE_POINTS } from "./construireTicket.js";
 import { dessinerTicket } from "./dessiner.js";
 import { construireMatriceQr } from "./qr.js";
-
-const HAUTEUR_BROUILLON_POINTS = 1200; // généreux : mesure la hauteur réelle avant le dessin final.
 
 type DonneesTicket = Parameters<typeof construireTicket>[0];
 
@@ -23,7 +21,7 @@ export default function TicketPreview({ donnees }: { donnees: DonneesTicket }) {
     const qr = construireMatriceQr(ticket.qrPayload);
 
     canvas.width = LARGEUR_TOTALE_POINTS;
-    canvas.height = HAUTEUR_BROUILLON_POINTS;
+    canvas.height = HAUTEUR_BROUILLON_MAX_POINTS;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const hauteurReelle = dessinerTicket(ctx, ticket, qr);

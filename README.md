@@ -1,6 +1,6 @@
 # Magbana — billetterie de bus urbains
 
-Monorepo développé selon les phases du [cahier des charges](./cahier-des-charges-billetterie-bus.md). Les phases 1 à 5 sont implémentées côté code; l’impression Bluetooth reste à valider sur une imprimante réelle.
+Monorepo développé par phases (voir [docs/phase-1-backend.md](./docs/phase-1-backend.md) à [docs/phase-4-bluetooth-printing.md](./docs/phase-4-bluetooth-printing.md)). Les phases 1 à 5 sont implémentées côté code; l’impression Bluetooth reste à valider sur une imprimante réelle.
 
 ## État de la phase 1
 

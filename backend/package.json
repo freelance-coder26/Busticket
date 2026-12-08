@@ -7,6 +7,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "dev": "node --watch server.js",
     "test": "node --test",
     "test:unit": "node --test test/fare.test.js",
     "test:integration": "node --test test/integration.test.js",

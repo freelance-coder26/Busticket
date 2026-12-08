@@ -17,6 +17,9 @@ type Props = {
 };
 
 const PERIODES = [7, 30, 90] as const;
+// Partagée entre le donut (Donut) et sa légende, pour que la couleur d'un segment et celle de son
+// libellé ne puissent jamais diverger.
+const DONUT_COULEURS = ["var(--navy)", "var(--mint)", "var(--gold)", "#7AA6E0", "#C7CDD9"];
 
 function minutesDepuis(iso: string): number {
   return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
@@ -83,7 +86,6 @@ function EvolutionChart({ jours }: { jours: DashboardData["evolutionRecettes"] }
 
 function Donut({ repartition }: { repartition: DashboardData["repartitionRecettes"] }) {
   const total = repartition.reduce((somme, ligne) => somme + ligne.recettesGnf, 0);
-  const couleurs = ["var(--navy)", "var(--mint)", "var(--gold)", "#7AA6E0", "#C7CDD9"];
   // Décalage cumulé de chaque segment, précalculé plutôt que muté pendant le rendu (voir la règle
   // react-hooks/immutability : un rendu doit rester une fonction pure de ses props/état).
   const departs: number[] = [];
@@ -97,7 +99,7 @@ function Donut({ repartition }: { repartition: DashboardData["repartitionRecette
             key={ligne.ligne}
             cx="21" cy="21" r="15.9"
             fill="none"
-            stroke={couleurs[index % couleurs.length]}
+            stroke={DONUT_COULEURS[index % DONUT_COULEURS.length]}
             strokeWidth="6"
             pathLength={100}
             strokeDasharray={`${ligne.pourcentage} ${100 - ligne.pourcentage}`}
@@ -269,7 +271,7 @@ export default function DashboardTransporteur({ role, onNavigate }: Props) {
               <ul className="db-donut-legend">
                 {data.repartitionRecettes.map((ligne, index) => (
                   <li key={ligne.ligne}>
-                    <i style={{ background: ["var(--navy)", "var(--mint)", "var(--gold)", "#7AA6E0", "#C7CDD9"][index % 5] }} />
+                    <i style={{ background: DONUT_COULEURS[index % DONUT_COULEURS.length] }} />
                     <span>{ligne.ligne}</span>
                     <strong>{ligne.pourcentage} %</strong>
                   </li>
