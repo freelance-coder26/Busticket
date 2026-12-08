@@ -508,9 +508,9 @@ const FILTRES_COMPTE: { id: string; label: string; test: (account: Account) => b
 // Même principe que ChauffeurFormDialog : masqué tant que le bouton « + Ajouter… » (ou « Modifier »)
 // n'a pas été actionné. Le formulaire du compte receveur lui-même reste strictement inchangé (hors
 // périmètre, section 7) : seuls son déclenchement et son habillage changent.
-function CompteFormDialog({ role, titre, editing, nom, login, telephone, busId, buses, loading, onNomChange, onLoginChange, onTelephoneChange, onBusIdChange, onSubmit, onClose }: {
-  role: ComptesRole; titre: string; editing: boolean; nom: string; login: string; telephone: string; busId: string; buses: Bus[]; loading: boolean;
-  onNomChange: (value: string) => void; onLoginChange: (value: string) => void; onTelephoneChange: (value: string) => void; onBusIdChange: (value: string) => void;
+function CompteFormDialog({ role, titre, editing, nom, telephone, busId, buses, loading, onNomChange, onTelephoneChange, onBusIdChange, onSubmit, onClose }: {
+  role: ComptesRole; titre: string; editing: boolean; nom: string; telephone: string; busId: string; buses: Bus[]; loading: boolean;
+  onNomChange: (value: string) => void; onTelephoneChange: (value: string) => void; onBusIdChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void; onClose: () => void;
 }) {
   const titreSingulier = titre.toLowerCase().replace(/s$/, "");
@@ -518,7 +518,6 @@ function CompteFormDialog({ role, titre, editing, nom, login, telephone, busId, 
     <FormDialog title={editing ? `Modifier le ${titreSingulier}` : `Ajouter un ${titreSingulier}`} onClose={onClose}>
       <form className="form-grid" onSubmit={onSubmit}>
         <Field label="Nom complet" value={nom} onChange={(event) => onNomChange(event.target.value)} required autoFocus />
-        {!editing && <Field label="Identifiant" value={login} onChange={(event) => onLoginChange(event.target.value)} required />}
         <Field label="Téléphone (facultatif)" value={telephone} onChange={(event) => onTelephoneChange(event.target.value)} />
         {role === "RECEVEUR" && (
           <label className="field">
@@ -529,7 +528,7 @@ function CompteFormDialog({ role, titre, editing, nom, login, telephone, busId, 
             </select>
           </label>
         )}
-        {!editing && <p className="muted">Le mot de passe est généré automatiquement et affiché une seule fois à la création.</p>}
+        {!editing && <p className="muted">L’identifiant et le mot de passe sont générés automatiquement et affichés une seule fois à la création.</p>}
         <div className="form-actions">
           <Button variant="quiet" type="button" onClick={onClose}>Annuler</Button>
           <Button type="submit" disabled={loading}>{editing ? "Enregistrer" : "Créer le compte"}</Button>
@@ -551,7 +550,6 @@ function ComptesOnglet({ role, titre, showForm, onCloseForm, onCount, requestCon
   const [editing, setEditing] = useState<Account | null>(null);
   const [changingBus, setChangingBus] = useState<Account | null>(null);
   const [nom, setNom] = useState("");
-  const [login, setLogin] = useState("");
   const [telephone, setTelephone] = useState("");
   const [busId, setBusId] = useState("");
 
@@ -581,7 +579,6 @@ function ComptesOnglet({ role, titre, showForm, onCloseForm, onCount, requestCon
   function resetForm() {
     setEditing(null);
     setNom("");
-    setLogin("");
     setTelephone("");
     setBusId("");
     onCloseForm();
@@ -600,10 +597,10 @@ function ComptesOnglet({ role, titre, showForm, onCloseForm, onCount, requestCon
         resetForm();
         await load();
       } else {
-        const result = await apiRequest<{ utilisateur: { motDePasseGenere?: string } }>("/utilisateurs", {
+        const result = await apiRequest<{ utilisateur: { login: string; motDePasseGenere?: string } }>("/utilisateurs", {
           method: "POST",
           body: {
-            nom: nom.trim(), login: login.trim(), role,
+            nom: nom.trim(), role,
             ...(telephone.trim() ? { telephone: telephone.trim() } : {}),
             ...(role === "RECEVEUR" && busId ? { busId } : {}),
           },
@@ -611,7 +608,7 @@ function ComptesOnglet({ role, titre, showForm, onCloseForm, onCount, requestCon
         resetForm();
         await load();
         if (result.utilisateur.motDePasseGenere) {
-          requestInfo("Compte créé.", result.utilisateur.motDePasseGenere);
+          requestInfo(`Compte créé.\nIdentifiant : ${result.utilisateur.login}`, result.utilisateur.motDePasseGenere);
         }
       }
     } catch (error) {
@@ -677,13 +674,11 @@ function ComptesOnglet({ role, titre, showForm, onCloseForm, onCount, requestCon
           titre={titre}
           editing={editing !== null}
           nom={nom}
-          login={login}
           telephone={telephone}
           busId={busId}
           buses={buses}
           loading={loading}
           onNomChange={setNom}
-          onLoginChange={setLogin}
           onTelephoneChange={setTelephone}
           onBusIdChange={setBusId}
           onSubmit={submitForm}

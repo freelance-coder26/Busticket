@@ -8,6 +8,7 @@ import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import { writeAudit } from "../services/audit.js";
 import { parseDateRange } from "../utils/date-range.js";
+import { generateLogin } from "../utils/generate-login.js";
 import { generatePassword } from "../utils/generate-password.js";
 import { HttpError } from "../utils/http-error.js";
 import { parsePagination } from "../utils/pagination.js";
@@ -82,18 +83,19 @@ router.get("/transporteurs/stats", authenticate, authorize("transporteurs"), asy
 router.post("/transporteurs", authenticate, authorize("transporteurs"), async (request, response) => {
   const input = parseBody(z.object({
     nom: nomSchema,
-    loginPrincipal: z.string().trim().min(1).max(120),
     nomPrincipal: nomSchema,
   }).strict(), request.body);
-  // Généré par le serveur, jamais saisi par la plateforme : voir utils/generate-password.js.
+  // Généré par le serveur, jamais saisi par la plateforme : voir utils/generate-password.js et
+  // utils/generate-login.js.
   const motDePasseGenere = generatePassword();
   const passwordHash = await bcrypt.hash(motDePasseGenere, 12);
   const result = await prisma.$transaction(async (transaction) => {
     const transporteur = await transaction.transporteur.create({ data: { nom: input.nom } });
+    const login = await generateLogin(transaction, "TRANSPORTEUR");
     const primaryUser = await transaction.utilisateur.create({
       data: {
         transporteurId: transporteur.id,
-        login: input.loginPrincipal,
+        login,
         nom: input.nomPrincipal,
         motDePasseHash: passwordHash,
         role: "TRANSPORTEUR",

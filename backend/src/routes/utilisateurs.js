@@ -7,6 +7,7 @@ import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import { receveurIdsEnServiceAujourdHui } from "../services/activite-jour.js";
 import { writeAudit } from "../services/audit.js";
+import { generateLogin } from "../utils/generate-login.js";
 import { generatePassword } from "../utils/generate-password.js";
 import { HttpError } from "../utils/http-error.js";
 import { bornesJourConakry, dateJourConakry } from "../utils/jour-conakry.js";
@@ -77,7 +78,6 @@ router.get("/utilisateurs", authenticate, authorize("utilisateurs"), async (requ
 });
 router.post("/utilisateurs", authenticate, authorize("utilisateurs"), async (request, response) => {
   const input = parseBody(z.object({
-    login: z.string().trim().min(1).max(120),
     telephone: z.string().trim().max(40).optional(),
     nom: nomSchema,
     role: z.enum(["GESTIONNAIRE", "RECEVEUR", "CONTROLEUR"]),
@@ -91,7 +91,8 @@ router.post("/utilisateurs", authenticate, authorize("utilisateurs"), async (req
   }
   const { busId, ...userData } = input;
   const tenant = tenantId(request);
-  // Généré par le serveur, jamais saisi par le transporteur/gestionnaire : voir utils/generate-password.js.
+  // Générés par le serveur, jamais saisis par le transporteur/gestionnaire : voir
+  // utils/generate-password.js et utils/generate-login.js.
   const motDePasseGenere = generatePassword();
   const created = await prisma.$transaction(async (transaction) => {
     if (busId) {
@@ -100,9 +101,11 @@ router.post("/utilisateurs", authenticate, authorize("utilisateurs"), async (req
       }
       await assertBusAvailable(transaction, tenant, busId);
     }
+    const login = await generateLogin(transaction, input.role);
     const user = await transaction.utilisateur.create({
       data: {
         ...userData,
+        login,
         busId: busId ?? null,
         transporteurId: tenant,
         motDePasseHash: await bcrypt.hash(motDePasseGenere, 12),

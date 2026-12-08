@@ -44,19 +44,22 @@ test("mot de passe généré à la création : bloque les autres routes jusqu'au
   try {
     const managerToken = (await (await login(manager.login, password)).json()).accessToken;
 
-    // Création d'un receveur par la vraie route : aucun mot de passe n'est envoyé, le serveur le
-    // génère (voir utils/generate-password.js), donc le changement est imposé dès la création.
+    // Création d'un receveur par la vraie route : ni identifiant ni mot de passe ne sont envoyés, le
+    // serveur les génère (voir utils/generate-login.js et utils/generate-password.js), donc le
+    // changement de mot de passe est imposé dès la création.
     const createResponse = await request("/utilisateurs", managerToken, "POST", {
-      login: `receveur-${suffix}`, nom: "Receveur", role: "RECEVEUR",
+      nom: "Receveur", role: "RECEVEUR",
     });
     assert.equal(createResponse.status, 201);
     const created = await createResponse.json();
     receiverId = created.utilisateur.id;
+    const receiverLogin = created.utilisateur.login;
+    assert.match(receiverLogin, /^rec-[a-z]{5}\d{2}$/);
     const generatedPassword = created.utilisateur.motDePasseGenere;
     assert.equal(typeof generatedPassword, "string");
     assert.ok(generatedPassword.length >= 8);
 
-    const firstLogin = await login(`receveur-${suffix}`, generatedPassword);
+    const firstLogin = await login(receiverLogin, generatedPassword);
     assert.equal(firstLogin.status, 200);
     const firstLoginBody = await firstLogin.json();
     assert.equal(firstLoginBody.utilisateur.doitChangerMotDePasse, true);
@@ -103,8 +106,8 @@ test("mot de passe généré à la création : bloque les autres routes jusqu'au
     assert.equal(unblocked.status, 200);
 
     // L'ancien mot de passe ne fonctionne plus ; le nouveau, oui, et sans drapeau cette fois.
-    assert.equal((await login(`receveur-${suffix}`, generatedPassword)).status, 401);
-    const secondLogin = await login(`receveur-${suffix}`, "nouveau-mot-de-passe");
+    assert.equal((await login(receiverLogin, generatedPassword)).status, 401);
+    const secondLogin = await login(receiverLogin, "nouveau-mot-de-passe");
     assert.equal(secondLogin.status, 200);
     assert.equal((await secondLogin.json()).utilisateur.doitChangerMotDePasse, false);
 
@@ -116,7 +119,7 @@ test("mot de passe généré à la création : bloque les autres routes jusqu'au
     const resetPassword = resetBody.utilisateur.motDePasseGenere;
     assert.equal(typeof resetPassword, "string");
     assert.notEqual(resetPassword, "nouveau-mot-de-passe");
-    const afterReset = await login(`receveur-${suffix}`, resetPassword);
+    const afterReset = await login(receiverLogin, resetPassword);
     assert.equal((await afterReset.json()).utilisateur.doitChangerMotDePasse, true);
   } finally {
     await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
@@ -154,7 +157,7 @@ test("mot de passe généré au compte principal d'un transporteur créé par la
     const createResponse = await fetch(`${baseUrl}/transporteurs`, {
       method: "POST",
       headers: { authorization: `Bearer ${adminToken}`, "content-type": "application/json" },
-      body: JSON.stringify({ nom: `Nouveau ${suffix}`, loginPrincipal: `nouveau-${suffix}`, nomPrincipal: "Responsable" }),
+      body: JSON.stringify({ nom: `Nouveau ${suffix}`, nomPrincipal: "Responsable" }),
     });
     assert.equal(createResponse.status, 201);
     const created = await createResponse.json();
@@ -163,7 +166,7 @@ test("mot de passe généré au compte principal d'un transporteur créé par la
     assert.equal(typeof generatedPassword, "string");
     assert.ok(generatedPassword.length >= 8);
 
-    const ownerLogin = await login(`nouveau-${suffix}`, generatedPassword);
+    const ownerLogin = await login(created.comptePrincipal.login, generatedPassword);
     assert.equal(ownerLogin.status, 200);
     assert.equal((await ownerLogin.json()).utilisateur.doitChangerMotDePasse, true);
   } finally {

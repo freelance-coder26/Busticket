@@ -491,12 +491,12 @@ export default function AdminApp() {
     }
     const result = await runAction("/transporteurs", "POST", {
       nom: form.nom?.trim(),
-      loginPrincipal: form.loginPrincipal?.trim(),
       nomPrincipal: form.nomPrincipal?.trim(),
-    }, "Transporteur créé.") as { comptePrincipal?: { motDePasseGenere?: string } } | undefined;
+    }, "Transporteur créé.") as { comptePrincipal?: { login?: string; motDePasseGenere?: string } } | undefined;
+    const login = result?.comptePrincipal?.login;
     const password = result?.comptePrincipal?.motDePasseGenere;
-    if (password) {
-      requestInfo("Transporteur créé.", password);
+    if (login && password) {
+      requestInfo(`Transporteur créé.\nIdentifiant : ${login}`, password);
     }
   }
 

@@ -99,7 +99,10 @@ export const openApiDocument = {
     },
     "/transporteurs": {
       get: { summary: "Liste des transporteurs (plateforme uniquement)", responses: { 200: { description: "Liste" } } },
-      post: { summary: "Créer un transporteur et son compte principal (plateforme uniquement)", responses: { 201: { description: "Créé" } } },
+      post: {
+        summary: "Créer un transporteur et son compte principal (plateforme uniquement) ; identifiant et mot de passe du compte principal sont tous deux générés par le serveur",
+        responses: { 201: { description: "Créé" } },
+      },
     },
     "/transporteurs/{id}": {
       patch: {
@@ -148,7 +151,10 @@ export const openApiDocument = {
     },
     "/utilisateurs": {
       get: { summary: "Liste des comptes du transporteur", responses: { 200: { description: "Liste" } } },
-      post: { summary: "Créer un compte (gestionnaire, receveur ou contrôleur)", responses: { 201: { description: "Créé" } } },
+      post: {
+        summary: "Créer un compte (gestionnaire, receveur ou contrôleur) ; identifiant et mot de passe sont tous deux générés par le serveur",
+        responses: { 201: { description: "Créé" } },
+      },
     },
     "/utilisateurs/{id}": {
       patch: { summary: "Modifier un compte", parameters: [idParam("id", "Identifiant de l'utilisateur")], responses: { 200: { description: "Modifié" } } },
@@ -162,7 +168,10 @@ export const openApiDocument = {
         ],
         responses: { 200: { description: "Page de chauffeurs" } },
       },
-      post: { summary: "Créer un chauffeur (nom et téléphone, sans compte ni rôle)", responses: { 201: { description: "Créé" } } },
+      post: {
+        summary: "Créer un chauffeur (nom et téléphone requis ; adresse, date de naissance et numéro de permis facultatifs ; matricule généré par le serveur ; sans compte ni rôle)",
+        responses: { 201: { description: "Créé" } },
+      },
     },
     "/chauffeurs/{id}": {
       patch: {

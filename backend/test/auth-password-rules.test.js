@@ -212,14 +212,14 @@ test("la réinitialisation du compte principal d'un transporteur révoque ses se
     const createResponse = await fetch(`${baseUrl}/transporteurs`, {
       method: "POST",
       headers: { authorization: `Bearer ${adminSession.accessToken}`, "content-type": "application/json" },
-      body: JSON.stringify({ nom: `Nouveau ${suffix}`, loginPrincipal: `nouveau-${suffix}`, nomPrincipal: "Responsable" }),
+      body: JSON.stringify({ nom: `Nouveau ${suffix}`, nomPrincipal: "Responsable" }),
     });
     assert.equal(createResponse.status, 201);
     const created = await createResponse.json();
     createdCarrierId = created.transporteur.id;
-    // Le mot de passe du compte principal est généré par le serveur à la création, jamais le mot de
-    // passe de l'admin plateforme qui a déclenché la création.
-    const ownerSession = await login(`nouveau-${suffix}`, created.comptePrincipal.motDePasseGenere);
+    // L'identifiant et le mot de passe du compte principal sont générés par le serveur à la création,
+    // jamais choisis par l'admin plateforme qui a déclenché la création.
+    const ownerSession = await login(created.comptePrincipal.login, created.comptePrincipal.motDePasseGenere);
 
     const reset = await fetch(`${baseUrl}/transporteurs/${createdCarrierId}`, {
       method: "PATCH",

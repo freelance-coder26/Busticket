@@ -380,14 +380,14 @@ export default function AdminFeaturePages() {
     return (
     <>
       <PageHeading
-        eyebrow="ÉQUIPEMENT" title="Appareils" description="Attribuez un préfixe de ticket unique à chaque appareil de vente."
+        eyebrow="ÉQUIPEMENT" title="Appareils" description="Attribuez un préfixe unique à chaque appareil de vente (identifiant interne, sans effet sur la numérotation des tickets)."
         action={!deviceEditorOpen && <Button onClick={() => setShowCreateDevice(true)}>+ Ajouter un appareil</Button>}
       />
       {deviceEditorOpen && (
         <FormDialog title={editingDevice ? "Modifier l’appareil" : "Enregistrer un appareil"} onClose={closeDeviceEditor}>
           <form className="form-grid" onSubmit={onDeviceSubmit}>
             <Field label="Nom de l’appareil" value={form.nom ?? ""} onChange={(event) => setValue("nom", event.target.value)} required />
-            {!editingDevice && <Field label="Préfixe de ticket (A–Z, 0–9, tiret)" maxLength={12} value={form.prefixeTicket ?? ""} onChange={(event) => setValue("prefixeTicket", event.target.value.toUpperCase())} required />}
+            {!editingDevice && <Field label="Préfixe de l’appareil (A–Z, 0–9, tiret)" maxLength={12} value={form.prefixeTicket ?? ""} onChange={(event) => setValue("prefixeTicket", event.target.value.toUpperCase())} required />}
             <SelectField label="Receveur attribué (facultatif)" value={form.receveurId ?? ""} onChange={(event) => setValue("receveurId", event.target.value)}><option value="">Non attribué</option>{((data.receivers ?? []) as Account[]).map((receiver) => <option key={receiver.id} value={receiver.id}>{receiver.nom}</option>)}</SelectField>
             <div className="form-actions"><Button variant="quiet" type="button" onClick={closeDeviceEditor}>Annuler</Button><Button type="submit" disabled={loading}>{editingDevice ? "Enregistrer" : "Ajouter l’appareil"}</Button></div>
           </form>
@@ -574,8 +574,7 @@ export default function AdminFeaturePages() {
               {!editingCarrier && (
                 <>
                   <Field label="Nom du compte principal" value={form.nomPrincipal ?? ""} onChange={(event) => setValue("nomPrincipal", event.target.value)} required />
-                  <Field label="Identifiant principal" value={form.loginPrincipal ?? ""} onChange={(event) => setValue("loginPrincipal", event.target.value)} required />
-                  <p className="muted">Le mot de passe est généré automatiquement et affiché une seule fois à la création.</p>
+                  <p className="muted">L’identifiant et le mot de passe sont générés automatiquement et affichés une seule fois à la création.</p>
                 </>
               )}
               <div className="form-actions">

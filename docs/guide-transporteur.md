@@ -7,8 +7,8 @@ L'administration web est accessible à l'URL de l'application, généralement `/
 1. Créer les bus et leurs versements journaliers attendus.
 2. Créer chaque ligne et ses repères dans l'ordre, puis valider le réseau.
 3. Enregistrer le tarif applicable; un tarif prend effet à la date configurée.
-4. Créer les comptes receveur : le mot de passe initial est généré automatiquement et affiché une seule fois à la création. Le noter et le transmettre par un canal privé — le titulaire du compte devra le changer dès sa première connexion.
-5. Créer les appareils, définir un préfixe de ticket unique et affecter l'appareil au receveur concerné.
+4. Créer les comptes receveur : l'identifiant et le mot de passe initial sont tous deux générés automatiquement et affichés une seule fois à la création (identifiant du type `rec-adbso26`). Les noter et les transmettre par un canal privé — le titulaire du compte devra changer le mot de passe dès sa première connexion.
+5. Créer les appareils, définir un préfixe unique par appareil (identifiant interne ; les tickets sont numérotés à partir du bus, pas de ce préfixe) et affecter l'appareil au receveur concerné.
 6. Ouvrir un service avec bus, ligne, receveur, appareil et sens. Le service conserve un instantané de la ligne et du tarif.
 7. Fournir l'URL de l'application Android et les instructions de connexion aux receveurs.
 

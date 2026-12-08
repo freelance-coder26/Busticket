@@ -58,15 +58,15 @@ test("espace plateforme : création de transporteur, droits et cloisonnement du 
     const forbiddenList = await request("/transporteurs", ownerToken);
     assert.equal(forbiddenList.status, 403);
     const forbiddenCreate = await request("/transporteurs", ownerToken, "POST", {
-      nom: "Tentative", loginPrincipal: `x-${suffix}`, nomPrincipal: "X",
+      nom: "Tentative", nomPrincipal: "X",
     });
     assert.equal(forbiddenCreate.status, 403);
 
     // Création d'un nouveau transporteur et de son compte principal, par la vraie route : le serveur
-    // génère lui-même le mot de passe (voir utils/generate-password.js), jamais la plateforme.
+    // génère lui-même l'identifiant et le mot de passe (voir utils/generate-login.js et
+    // utils/generate-password.js), jamais la plateforme.
     const createResponse = await request("/transporteurs", adminToken, "POST", {
       nom: `Nouveau ${suffix}`,
-      loginPrincipal: `nouveau-${suffix}`,
       nomPrincipal: "Responsable",
     });
     assert.equal(createResponse.status, 201);
@@ -74,6 +74,7 @@ test("espace plateforme : création de transporteur, droits et cloisonnement du 
     createdCarrierId = created.transporteur.id;
     assert.equal(created.transporteur.nom, `Nouveau ${suffix}`);
     assert.equal(created.comptePrincipal.role, "TRANSPORTEUR");
+    assert.match(created.comptePrincipal.login, /^tra-[a-z]{5}\d{2}$/);
     assert.equal(typeof created.comptePrincipal.motDePasseGenere, "string");
 
     // Le compte principal créé peut se connecter immédiatement avec le mot de passe généré.

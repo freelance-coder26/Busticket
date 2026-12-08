@@ -136,7 +136,7 @@ export function MoreIcon({ size = 16 }: IconProps) {
   );
 }
 
-// Appareil de vente (préfixe de ticket) : une tablette, pour distinguer la page « Appareils » du reste
+// Appareil de vente (préfixe interne) : une tablette, pour distinguer la page « Appareils » du reste
 // de la sidebar une fois celle-ci à plat (plus de regroupement « Plus », voir AdminApp.tsx).
 export function DeviceIcon({ size = 16 }: IconProps) {
   return (
