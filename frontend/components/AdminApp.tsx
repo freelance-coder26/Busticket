@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { clearSession, getSession } from "../services/api.js";
+import { clearSession, restoreSession } from "../services/api.js";
 import { formatDate, formatGnf, navForRole, ongletsEquipePourRole, pagesForRole, translateApiError, validateStops } from "../../shared/admin-utils.js";
 import { getRapportDetail, getSaleDetail, loadAdminPage, logout as logoutApi, runAdminAction } from "../features/admin/admin.api";
 import AdminFeaturePages from "../features/admin/AdminFeaturePages";
@@ -197,9 +197,11 @@ export default function AdminApp() {
   }, [loadPage]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
       try {
-        const saved = getSession() as Session | null;
+        const saved = await restoreSession() as Session | null;
+        if (cancelled) return;
         if (saved?.utilisateur.doitChangerMotDePasse) {
           // Le serveur bloque de toute façon toute autre route tant que ce n'est pas réglé (voir
           // middleware/authenticate.js) : inutile de monter le reste de l'interface avant.
@@ -237,12 +239,12 @@ export default function AdminApp() {
           return;
         }
       } catch (sessionError) {
-        setError(getErrorMessage(sessionError));
+        if (!cancelled) setError(getErrorMessage(sessionError));
       } finally {
-        setReady(true);
+        if (!cancelled) setReady(true);
       }
     }, 0);
-    return () => window.clearTimeout(timer);
+    return () => { cancelled = true; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

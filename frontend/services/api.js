@@ -44,30 +44,58 @@ export function clearSession() {
   window.sessionStorage?.removeItem(SESSION_KEY);
 }
 
+async function doRefresh() {
+  const response = await fetch(`${API_BASE}/auth/refresh`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (response.status === 401) return null;
+  const renewed = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(renewed.erreur || `Erreur HTTP ${response.status}`);
+    error.code = renewed.code;
+    error.status = response.status;
+    throw error;
+  }
+  setSession(renewed);
+  return getSession();
+}
+
 async function renewSession() {
   if (refreshPromise) return refreshPromise;
 
-  refreshPromise = (async () => {
-    const response = await fetch(`${API_BASE}/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-    });
-    if (response.status === 401) return null;
-    const renewed = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const error = new Error(renewed.erreur || `Erreur HTTP ${response.status}`);
-      error.code = renewed.code;
-      error.status = response.status;
-      throw error;
-    }
-    setSession(renewed);
-    return getSession();
-  })();
+  // Le cookie de renouvellement est à usage unique et partagé par tous les onglets du même navigateur
+  // (voir backend/src/routes/auth.js) : si deux onglets l'utilisent en même temps (ex. le jeton d'accès
+  // de 15 min expire dans les deux à peu près ensemble), le serveur traite le second comme un rejeu — vol
+  // potentiel — et révoque TOUTE la famille de jetons actifs, y compris celui que le premier onglet vient
+  // de recevoir légitimement : les deux onglets se retrouvent déconnectés d'un coup (mesuré en pratique).
+  // navigator.locks force les onglets à se renouveler l'un après l'autre : le second attend la fin du
+  // premier, puis repart avec le cookie déjà renouvelé, sans jamais le lui disputer. Navigateur trop
+  // ancien sans cette API : on retombe sur le comportement d'avant (le risque reste, mais rien ne régresse).
+  refreshPromise = typeof navigator !== "undefined" && navigator.locks
+    ? navigator.locks.request("busticket-auth-refresh", doRefresh)
+    : doRefresh();
 
   try {
     return await refreshPromise;
   } finally {
     refreshPromise = null;
+  }
+}
+
+// Au premier montage d'une page, le jeton d'accès vient toujours d'être perdu (voir plus haut) et le
+// stockage côté client (localStorage/sessionStorage) peut lui aussi être vide sans que la session soit
+// réellement terminée : navigation privée, éviction mémoire du navigateur mobile, nettoyage d'onglet…
+// Le seul signal fiable à ce stade est le cookie de renouvellement, invisible du JS mais toujours valide
+// jusqu'à son expiration. Tenter une restauration silencieuse ici évite de renvoyer vers la connexion un
+// utilisateur dont la session serveur est pourtant toujours active.
+export async function restoreSession() {
+  const saved = getSession();
+  if (saved) return saved;
+  try {
+    return await renewSession();
+  } catch {
+    return null;
   }
 }
 

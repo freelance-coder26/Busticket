@@ -6,7 +6,7 @@ import { Capacitor } from "@capacitor/core";
 import { Network } from "@capacitor/network";
 import { buildPriceButtons, calculateFareByTroncons } from "../../../shared/fare.js";
 import { formatGnf } from "../../../shared/admin-utils.js";
-import { apiRequest, clearSession, getSession } from "../../services/api.js";
+import { apiRequest, clearSession, getSession, restoreSession } from "../../services/api.js";
 import { getReceiverStore } from "../../features/receiver/sqlite-receiver-store.js";
 import { printerService } from "../../features/receiver/printer/printer-service.js";
 import { useReceiverPrinter } from "../../features/receiver/useReceiverPrinter";
@@ -213,7 +213,17 @@ export default function ReceiverPage() {
         if (!active) return;
         setStore(receiverStore);
 
-        const savedSession = getSession() as ReceiverSession | null;
+        let savedSession = getSession() as ReceiverSession | null;
+        const status = await Network.getStatus();
+        // Le stockage local peut être vide sans que la session serveur soit terminée (voir
+        // services/api.js:restoreSession) : un appareil mobile vide plus facilement son stockage
+        // qu'il ne perd son cookie de renouvellement (30 jours). On ne tente ça que si le réseau est
+        // là : hors ligne, attendre /auth/refresh retarderait l'ouverture de l'appli, contraire à la
+        // règle « jamais de perte de ventes hors ligne ».
+        if (!savedSession && status.connected) {
+          savedSession = await restoreSession() as ReceiverSession | null;
+        }
+        if (!active) return;
         if (savedSession?.utilisateur.doitChangerMotDePasse) {
           // Le serveur bloque de toute façon toute autre route tant que ce n'est pas réglé (voir
           // middleware/authenticate.js) : inutile d'ouvrir l'écran de vente avant.
@@ -222,7 +232,6 @@ export default function ReceiverPage() {
         } else if (savedSession?.utilisateur.role === "RECEVEUR") {
           setCurrentSession(savedSession);
           await chercherTrajetOuvert(receiverStore);
-          const status = await Network.getStatus();
           setOnline(status.connected);
           if (status.connected) syncRef.current();
         } else {

@@ -9,7 +9,7 @@
 // dans cette même forme générique.
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getSession } from "../services/api.js";
+import { restoreSession } from "../services/api.js";
 
 export function useSessionGate<Session>(
   onSession: (session: Session | null, router: ReturnType<typeof useRouter>) => void | "handled",
@@ -18,12 +18,14 @@ export function useSessionGate<Session>(
   const [checkingSession, setCheckingSession] = useState(true);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const saved = getSession() as Session | null;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const saved = await restoreSession() as Session | null;
+      if (cancelled) return;
       const outcome = onSession(saved, router);
       if (outcome !== "handled") setCheckingSession(false);
     }, 0);
-    return () => window.clearTimeout(timer);
+    return () => { cancelled = true; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
