@@ -1,6 +1,6 @@
 # Image simple (mono-étage) privilégiant la lisibilité : le CLI Prisma (devDependency)
 # reste nécessaire au démarrage pour générer le client et appliquer les migrations.
-FROM node:22-alpine
+FROM node:26-alpine
 
 WORKDIR /app
 
