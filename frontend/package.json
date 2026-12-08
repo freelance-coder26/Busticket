@@ -16,28 +16,28 @@
     "android:apk": "npm run build && cap sync android && cd android && gradlew.bat assembleDebug"
   },
   "dependencies": {
-    "@capacitor-community/bluetooth-le": "^8.3.0",
+    "@capacitor-community/bluetooth-le": "^8.4.0",
     "@capacitor-community/sqlite": "^8.1.1",
-    "@capacitor/android": "^8.6.0",
-    "@capacitor/core": "^8.6.0",
-    "@capacitor/network": "^8.0.1",
-    "next": "16.4.6",
-    "qrcode-generator": "^1.4.4",
-    "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/network": "^9.0.2",
+    "next": "16.5.0",
+    "qrcode-generator": "^2.0.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.6.0",
-    "@tailwindcss/turbopack": "4.3.3",
+    "@capacitor/cli": "^9.1.0",
+    "@tailwindcss/turbopack": "4.3.5",
     "@testing-library/react": "^16.3.3",
-    "@types/node": "^20",
+    "@types/node": "^26",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "eslint": "^9",
-    "eslint-config-next": "16.4.4",
-    "jsdom": "^29.1.1",
-    "tailwindcss": "4.3.3",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.0",
+    "jsdom": "^31.0.1",
+    "tailwindcss": "4.3.5",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^7"
   }
 }
