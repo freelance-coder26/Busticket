@@ -596,7 +596,7 @@ export default function AdminApp() {
           {loading && <div className="loading-bar"><span /></div>}
 
           {selectedPage === "dashboard" && (
-            <DashboardTransporteur role={user?.role ?? ""} onNavigate={(page, onglet) => choosePage(page, onglet)} onLogout={logout} />
+            <DashboardTransporteur role={user?.role ?? ""} onNavigate={(page, onglet) => choosePage(page, onglet)} />
           )}
 
           {selectedPage === "equipe" && (

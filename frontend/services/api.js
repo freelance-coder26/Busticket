@@ -11,7 +11,14 @@ let rememberSession = true;
 
 export function getSession() {
   if (typeof window === "undefined") return null;
-  const value = window.localStorage.getItem(SESSION_KEY) ?? window.sessionStorage?.getItem(SESSION_KEY);
+  const fromLocal = window.localStorage.getItem(SESSION_KEY);
+  // Resynchronise le choix "Rester connecté" sur le stockage où la session a réellement été trouvée,
+  // AVANT tout appel implicite à setSession() (ex. renouvellement de jeton) qui suivrait dans le même
+  // chargement de page : sans ça, rememberSession restait figé à sa valeur par défaut (true) après un
+  // rechargement, et un renouvellement silencieux réécrivait en localStorage une session que
+  // l'utilisateur avait explicitement choisi de ne pas conserver (sessionStorage).
+  rememberSession = fromLocal != null;
+  const value = fromLocal ?? window.sessionStorage?.getItem(SESSION_KEY);
   if (!value) return null;
   try {
     const cached = JSON.parse(value);

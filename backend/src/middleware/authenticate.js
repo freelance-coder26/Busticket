@@ -3,15 +3,7 @@ import jwt from "jsonwebtoken";
 import { prisma } from "../db.js";
 import { HttpError } from "../utils/http-error.js";
 import { getCachedTransporteurActif, setCachedTransporteurActif } from "../config/transporteur-actif-cache.js";
-import { OFFLINE_SESSION_MAX_DAYS } from "../config/business.js";
-
-function accessSecret() {
-  const secret = process.env.JWT_ACCESS_SECRET;
-  if (!secret || secret.length < 32) {
-    throw new Error("JWT_ACCESS_SECRET doit contenir au moins 32 caractères.");
-  }
-  return secret;
-}
+import { JWT_ACCESS_SECRET, OFFLINE_SESSION_MAX_DAYS } from "../config/business.js";
 
 // Le statut de l'utilisateur (actif) reste vérifié en base à chaque requête, sans cache : c'est le
 // seul champ qui doit couper l'accès immédiatement (voir routes/utilisateurs.js). Celui du
@@ -32,7 +24,7 @@ async function resolveUser(request) {
   const token = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
   if (!token) throw new HttpError(401, "Authentification requise.", "AUTHENTIFICATION_REQUISE");
 
-  const claims = jwt.verify(token, accessSecret(), { algorithms: ["HS256"] });
+  const claims = jwt.verify(token, JWT_ACCESS_SECRET, { algorithms: ["HS256"] });
   if (typeof claims !== "object" || typeof claims.sub !== "string") {
     throw new HttpError(401, "Jeton invalide.", "JETON_INVALIDE");
   }
@@ -89,7 +81,7 @@ export const authenticateSynchronisationVentes = wrapAuthMiddleware(async (reque
   const token = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
   if (!token) throw new HttpError(401, "Authentification requise.", "AUTHENTIFICATION_REQUISE");
 
-  const claims = jwt.verify(token, accessSecret(), { algorithms: ["HS256"], ignoreExpiration: true });
+  const claims = jwt.verify(token, JWT_ACCESS_SECRET, { algorithms: ["HS256"], ignoreExpiration: true });
   if (typeof claims !== "object" || typeof claims.sub !== "string" || typeof claims.iat !== "number") {
     throw new HttpError(401, "Jeton invalide.", "JETON_INVALIDE");
   }

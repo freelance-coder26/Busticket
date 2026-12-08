@@ -7,16 +7,13 @@
  * totale de 384 points : la zone utile fait donc 344 points, découpée en 28 colonnes de 12 points.
  * Aucune ligne de texte ne doit dépasser cette largeur de 28 caractères (police à chasse fixe).
  */
+import { formatGnf, wrapLines } from "../../../../shared/format.js";
+
 export const LARGEUR_TOTALE_POINTS = 384;
 export const MARGE_POINTS = 20;
 export const ZONE_UTILE_POINTS = LARGEUR_TOTALE_POINTS - 2 * MARGE_POINTS; // 344
 export const COLONNE_POINTS = 12;
 export const COLONNES = Math.floor(ZONE_UTILE_POINTS / COLONNE_POINTS); // 28
-
-function formatGnf(montant) {
-  if (!Number.isSafeInteger(montant)) throw new TypeError("Le montant GNF doit être un entier sûr.");
-  return `${new Intl.NumberFormat("fr-FR").format(montant).replace(/[  ]/g, " ")} GNF`;
-}
 
 /** Tronque proprement une ligne à `colonnes` caractères maximum (jamais de dépassement). */
 function tronquer(texte, colonnes = COLONNES) {
@@ -26,25 +23,7 @@ function tronquer(texte, colonnes = COLONNES) {
 
 /** Découpe un mot ou une phrase en plusieurs lignes de `colonnes` caractères, sans jamais dépasser. */
 function envelopper(texte, colonnes = COLONNES) {
-  const mots = String(texte).split(/\s+/).filter(Boolean);
-  const lignes = [];
-  let ligne = "";
-  for (const mot of mots) {
-    let reste = mot;
-    while (reste.length > colonnes) {
-      if (ligne) { lignes.push(ligne); ligne = ""; }
-      lignes.push(reste.slice(0, colonnes));
-      reste = reste.slice(colonnes);
-    }
-    if (ligne && ligne.length + reste.length + 1 > colonnes) {
-      lignes.push(ligne);
-      ligne = reste;
-    } else {
-      ligne = ligne ? `${ligne} ${reste}` : reste;
-    }
-  }
-  if (ligne) lignes.push(ligne);
-  return lignes;
+  return wrapLines(texte, colonnes);
 }
 
 /**

@@ -2,7 +2,7 @@
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import authRoutes from "./routes/auth.js";
 import transporteurRoutes from "./routes/transporteurs.js";
 import busRoutes from "./routes/bus.js";
@@ -49,6 +49,17 @@ app.use(API_PREFIXES, rateLimit({
   message: { erreur: "Trop de requêtes. Réessayez plus tard.", code: "TROP_DE_REQUETES" },
 }));
 
+// Clé composite IP+login (ou IP+jeton) : une seule IP (NAT, opérateur mobile partagé par plusieurs
+// receveurs) ne doit pas épuiser le quota d'un compte qu'elle n'attaque pas, ni inversement laisser un
+// identifiant/jeton ciblé contourner la limite en changeant simplement d'IP.
+function loginRateLimitKey(request) {
+  const login = typeof request.body?.login === "string" ? request.body.login.trim().toLowerCase() : "";
+  return `${ipKeyGenerator(request.ip)}:${login}`;
+}
+function accountRateLimitKey(request) {
+  return `${ipKeyGenerator(request.ip)}:${request.headers.authorization ?? ""}`;
+}
+
 // La limitation cible la connexion afin de protéger les mots de passe sans bloquer les renouvellements.
 app.use(API_PREFIXES.map((prefix) => `${prefix}/auth/login`), rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -56,7 +67,34 @@ app.use(API_PREFIXES.map((prefix) => `${prefix}/auth/login`), rateLimit({
   standardHeaders: "draft-8",
   legacyHeaders: false,
   store: rateLimitStore(),
+  keyGenerator: loginRateLimitKey,
   message: { erreur: "Trop de tentatives. Réessayez plus tard.", code: "TROP_DE_TENTATIVES" },
+}));
+
+// Un jeton d'accès déjà en main (volé via XSS, appareil perdu non verrouillé) ne doit pas permettre plus
+// de tentatives sur motDePasseActuel que la connexion n'en permet sur le même mot de passe (voir
+// routes/auth.js, POST /changer-mot-de-passe).
+app.use(API_PREFIXES.map((prefix) => `${prefix}/auth/changer-mot-de-passe`), rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  store: rateLimitStore(),
+  keyGenerator: accountRateLimitKey,
+  message: { erreur: "Trop de tentatives. Réessayez plus tard.", code: "TROP_DE_TENTATIVES" },
+}));
+
+// Swagger UI (chargé depuis unpkg, voir openapi.js) a besoin d'exécuter du script tiers : la CSP par
+// défaut d'helmet() ci-dessus (script-src 'self') le bloquerait silencieusement. Cette surcharge ne vise
+// que /api/docs, posée après le helmet() global pour que son en-tête CSP remplace celui déjà écrit.
+app.use("/api/docs", helmet({
+  contentSecurityPolicy: {
+    directives: {
+      ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+      "script-src": ["'self'", "https://unpkg.com"],
+      "style-src": ["'self'", "https://unpkg.com"],
+    },
+  },
 }));
 
 app.get("/api/docs.json", openApiHandler);

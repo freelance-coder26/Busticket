@@ -1,3 +1,5 @@
+import { wrapLines } from "../../../../shared/format.js";
+
 const PAPER_COLUMNS = Object.freeze({ 58: 32, 80: 48 });
 const PC858 = new Map([
   ["à", 0x85], ["â", 0x83], ["ä", 0x84], ["ç", 0x87],
@@ -21,30 +23,7 @@ export function encodePc858(text) {
 }
 
 function wrapText(text, columns) {
-  const words = String(text).split(/\s+/).filter(Boolean);
-  const lines = [];
-  let line = "";
-
-  for (const word of words) {
-    let remaining = word;
-    while (remaining.length > columns) {
-      if (line) {
-        lines.push(line);
-        line = "";
-      }
-      lines.push(remaining.slice(0, columns));
-      remaining = remaining.slice(columns);
-    }
-
-    if (line && line.length + remaining.length + 1 > columns) {
-      lines.push(line);
-      line = remaining;
-    } else {
-      line = line ? `${line} ${remaining}` : remaining;
-    }
-  }
-  if (line) lines.push(line);
-  return lines;
+  return wrapLines(text, columns);
 }
 
 // Le ticket passé ici est celui produit par ticket/construireTicket.js (source unique de vérité,

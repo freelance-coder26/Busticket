@@ -1,4 +1,5 @@
 import { calculateFare } from "./fare.js";
+export { formatGnf } from "./format.js";
 
 export const ADMIN_PAGES = [
   { id: "dashboard", label: "Tableau de bord", roles: ["TRANSPORTEUR", "CONTROLEUR"] },
@@ -74,13 +75,6 @@ export function navForRole(role) {
     });
   }
   return nav;
-}
-
-export function formatGnf(amount) {
-  if (!Number.isSafeInteger(amount)) {
-    throw new TypeError("Le montant GNF doit être un entier sûr.");
-  }
-  return `${new Intl.NumberFormat("fr-FR").format(amount).replace(/\u202f/g, " ")} GNF`;
 }
 
 export function formatDate(value, options) {

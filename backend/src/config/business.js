@@ -21,6 +21,20 @@ function configuredJwtDuration(name, fallback) {
   return value;
 }
 
+function configuredSecret(name, minimumLength) {
+  const value = process.env[name];
+  if (!value || value.length < minimumLength) {
+    throw new Error(`${name} doit être défini avec au moins ${minimumLength} caractères.`);
+  }
+  return value;
+}
+
+// Validé une seule fois ici (plutôt que redondamment dans server.js, authenticate.js et auth-tokens.js) :
+// toujours vrai au moment où ce module est évalué, car chaque point d'entrée (server.js au démarrage,
+// chaque test via `await import("../src/app.js")`) charge dotenv et pose JWT_ACCESS_SECRET avant d'importer
+// ce module, directement ou via app.js.
+export const JWT_ACCESS_SECRET = configuredSecret("JWT_ACCESS_SECRET", 32);
+
 export const DEFAULT_FARE_GNF = configuredInteger("DEFAULT_FARE_GNF", 2000);
 export const OFFLINE_SESSION_MAX_DAYS = configuredInteger("OFFLINE_SESSION_MAX_DAYS", 14);
 export const CLOCK_SKEW_WARNING_MS = configuredInteger("CLOCK_SKEW_WARNING_MS", 5 * 60 * 1000, 0);

@@ -13,11 +13,19 @@ afterEach(() => {
 
 function installSession(session) {
   const values = new Map();
+  const sessionValues = new Map();
   globalThis.window = {
     localStorage: {
       getItem: (key) => values.get(key) ?? null,
       setItem: (key, value) => values.set(key, value),
       removeItem: (key) => values.delete(key),
+    },
+    // Un vrai navigateur expose toujours sessionStorage : ce mock le reflète pour que les tests ne
+    // dépendent pas de l'ordre d'exécution (remember=false écrit ici, voir services/api.js).
+    sessionStorage: {
+      getItem: (key) => sessionValues.get(key) ?? null,
+      setItem: (key, value) => sessionValues.set(key, value),
+      removeItem: (key) => sessionValues.delete(key),
     },
   };
   setSession(session);

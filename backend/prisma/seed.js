@@ -4,6 +4,10 @@ import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import "dotenv/config";
 
+if (process.env.NODE_ENV === "production") {
+  throw new Error("Le jeu de données de démonstration ne doit jamais être chargé en production.");
+}
+
 const prisma = new PrismaClient();
 const password = process.env.DEMO_PASSWORD;
 const platformLogin = process.env.PLATFORM_ADMIN_LOGIN?.trim();

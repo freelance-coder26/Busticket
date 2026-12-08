@@ -44,6 +44,14 @@ jobs:
       # Validation seulement (jamais de push) : un Dockerfile cassé ou une dépendance Capacitor/Prisma
       # incompatible avec l'image de base n'était détecté qu'au moment du déploiement réel avant ce job.
       - run: docker build -t busticket-backend-ci .
+      # Échoue la CI sur toute vulnérabilité CRITICAL/HIGH déjà corrigée en amont (image de base, paquets
+      # système) : sans ce scan, seules les dépendances npm étaient couvertes (voir npm audit ci-dessus).
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: busticket-backend-ci
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+          ignore-unfixed: true
 
   frontend:
     runs-on: ubuntu-latest

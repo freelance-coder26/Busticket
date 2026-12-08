@@ -6,6 +6,15 @@ import { construireOctetsImpression } from "./imprimante-ticket.js";
 const PREFERENCE_KEY = "gorohitech-receiver-printer";
 const SCAN_DURATION_MS = 7000;
 const BLE_WRITE_CHUNK_SIZE = 20;
+// Beaucoup d'imprimantes thermiques ESC/POS bas de gamme saturent leur tampon de réception sans un
+// minimum de respiration entre paquets en écriture sans réponse (pas d'accusé possible dans ce mode) :
+// ce délai réduit le risque de ticket tronqué ou illisible sur ce matériel, au prix d'une impression
+// un peu plus lente.
+const BLE_WRITE_WITHOUT_RESPONSE_DELAY_MS = 15;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 let initialized = false;
 let activeDevice = null;
@@ -197,6 +206,9 @@ async function writeBytes(bytes) {
         ? BleClient.write
         : BleClient.writeWithoutResponse;
       await write.call(BleClient, device.deviceId, target.serviceUuid, target.characteristicUuid, data);
+      if (target.writeMode === "WITHOUT_RESPONSE" && offset + BLE_WRITE_CHUNK_SIZE < bytes.length) {
+        await sleep(BLE_WRITE_WITHOUT_RESPONSE_DELAY_MS);
+      }
     }
     publish({ state: "CONNECTED", message: null });
   } catch (error) {

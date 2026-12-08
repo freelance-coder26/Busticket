@@ -8,13 +8,12 @@ import { useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { apiRequest } from "../../../services/api.js";
 import { formatDate, formatGnf } from "../../../../shared/admin-utils.js";
-import { BusIcon, Button, Empty, LogoutIcon, Panel, TeamIcon, TicketIcon, TopbarSlotContext, WalletIcon } from "../admin-ui";
+import { BusIcon, Button, Empty, Panel, TeamIcon, TicketIcon, TopbarSlotContext, WalletIcon } from "../admin-ui";
 import type { DashboardData, EvenementActivite } from "../types";
 
 type Props = {
   role: string;
   onNavigate: (page: string, onglet?: string) => void;
-  onLogout: () => void;
 };
 
 const PERIODES = [7, 30, 90] as const;
@@ -114,7 +113,7 @@ function Donut({ repartition }: { repartition: DashboardData["repartitionRecette
   );
 }
 
-export default function DashboardTransporteur({ role, onNavigate, onLogout }: Props) {
+export default function DashboardTransporteur({ role, onNavigate }: Props) {
   const { slot: headerSlot } = useContext(TopbarSlotContext);
   const [periode, setPeriode] = useState<(typeof PERIODES)[number]>(7);
   const [data, setData] = useState<DashboardData | null>(null);
