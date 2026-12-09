@@ -50,6 +50,33 @@ export const openApiDocument = {
         responses: { 200: { description: "Service opérationnel" }, 503: { description: "Base de données injoignable" } },
       },
     },
+    "/app-updates/{plateforme}/latest": {
+      get: {
+        summary: "Dernière version du bundle de mise à jour OTA disponible pour une plateforme (app receveur packagée en APK, Capacitor Updater)",
+        security: [],
+        parameters: [{
+          name: "plateforme", in: "path", required: true, description: "Plateforme packagée (seule \"android\" existe aujourd'hui)", schema: { type: "string", example: "android" },
+        }],
+        responses: {
+          200: { description: "Dernière version publiée (version, checksum sha256, URL relative du bundle)" },
+          404: errorResponse("Aucune mise à jour publiée pour cette plateforme"),
+        },
+      },
+    },
+    "/app-updates/{plateforme}/bundle/{version}": {
+      get: {
+        summary: "Télécharge le zip du bundle d'une version publiée (consommé directement par le plugin natif Capacitor Updater)",
+        security: [],
+        parameters: [
+          { name: "plateforme", in: "path", required: true, schema: { type: "string", example: "android" } },
+          { name: "version", in: "path", required: true, schema: { type: "string" } },
+        ],
+        responses: {
+          200: { description: "Archive zip du bundle (application/zip)" },
+          404: errorResponse("Version introuvable"),
+        },
+      },
+    },
     "/auth/login": {
       post: {
         summary: "Connexion",
