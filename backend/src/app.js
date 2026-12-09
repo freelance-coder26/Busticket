@@ -17,6 +17,7 @@ import salesRoutes from "./routes/sales.js";
 import reportRoutes from "./routes/reports.js";
 import journeeRoutes from "./routes/journees.js";
 import dashboardRoutes from "./routes/dashboard.js";
+import appUpdatesRoutes from "./routes/app-updates.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { requestId } from "./middleware/request-id.js";
 import { accessLog } from "./middleware/access-log.js";
@@ -126,6 +127,7 @@ for (const prefix of API_PREFIXES) {
   app.use(prefix, reportRoutes);
   app.use(prefix, journeeRoutes);
   app.use(prefix, dashboardRoutes);
+  app.use(prefix, appUpdatesRoutes);
 }
 
 app.use((_request, response) => response.status(404).json({ erreur: "Route introuvable.", code: "ROUTE_INTROUVABLE" }));

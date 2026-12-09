@@ -14,6 +14,13 @@ const config: CapacitorConfig = {
     CapacitorSQLite: {
       androidIsEncryption: true,
     },
+    // Mode "No Cloud" auto-hébergé (voir features/app-updater.ts) : aucune URL de service Capgo,
+    // aucune vérification/téléchargement automatique par le plugin natif. C'est le code JS de l'app
+    // qui interroge backend/src/routes/app-updates.js et pilote download()/next() lui-même, pour ne
+    // jamais appliquer une mise à jour pendant une vente en cours chez le receveur.
+    CapacitorUpdater: {
+      autoUpdate: false,
+    },
   },
 };
 

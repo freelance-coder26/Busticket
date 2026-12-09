@@ -383,6 +383,25 @@ model AttributionChauffeur {
   @@index([busId, dateFin])
 }
 
+// Bundle de mise à jour OTA (Capacitor Updater, mode "No Cloud" auto-hébergé) pour l'app receveur
+// packagée en APK. Stocké en base plutôt que sur le disque du conteneur : le déploiement (voir
+// backend/Dockerfile) est éphémère, et la base profite déjà des sauvegardes planifiées existantes
+// (voir docs/deploiement-et-sauvegardes.md). Pas de transporteurId : un même APK sert tous les
+// transporteurs, la mise à jour est globale à la plateforme.
+model MiseAJourApp {
+  id         String   @id @default(uuid()) @db.Uuid
+  plateforme String
+  version    String
+  // SHA-256 (hex) calculé côté serveur au moment de la publication, jamais fourni par le script
+  // appelant : voir backend/scripts/publish-app-update.js.
+  checksum   String
+  contenu    Bytes
+  createdAt  DateTime @default(now())
+
+  @@unique([plateforme, version])
+  @@index([plateforme, createdAt])
+}
+
 model JetonRefresh {
   id             String        @id @default(uuid()) @db.Uuid
   transporteurId String?       @db.Uuid

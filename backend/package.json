@@ -16,6 +16,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "node prisma/seed.js",
+    "app-update:publish": "node scripts/publish-app-update.js",
     "db:backup": "powershell -File ./scripts/backup.ps1",
     "db:restore-test": "powershell -File ./scripts/restore-test.ps1"
   },
@@ -33,6 +34,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "archiver": "^8.0.0",
     "prisma": "^6.19.3"
   },
   "overrides": {

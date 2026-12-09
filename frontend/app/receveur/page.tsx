@@ -7,6 +7,7 @@ import { Network } from "@capacitor/network";
 import { buildPriceButtons, calculateFareByTroncons } from "../../../shared/fare.js";
 import { formatGnf } from "../../../shared/admin-utils.js";
 import { apiRequest, clearSession, getSession, restoreSession } from "../../services/api.js";
+import { confirmerDemarrageApp, verifierMiseAJour } from "../../features/receiver/app-updater.js";
 import { getReceiverStore } from "../../features/receiver/sqlite-receiver-store.js";
 import { printerService } from "../../features/receiver/printer/printer-service.js";
 import { useReceiverPrinter } from "../../features/receiver/useReceiverPrinter";
@@ -208,6 +209,10 @@ export default function ReceiverPage() {
   useEffect(() => {
     let active = true;
 
+    // Avant tout appel réseau, sous peine de retour automatique au bundle précédent (voir
+    // features/receiver/app-updater.js) : appelé en tout premier, synchrone jusqu'à son premier await.
+    void confirmerDemarrageApp();
+
     async function initialize() {
       try {
         const receiverStore = await getReceiverStore();
@@ -234,7 +239,10 @@ export default function ReceiverPage() {
           setCurrentSession(savedSession);
           await chercherTrajetOuvert(receiverStore);
           setOnline(status.connected);
-          if (status.connected) syncRef.current();
+          if (status.connected) {
+            syncRef.current();
+            void verifierMiseAJour();
+          }
         } else {
           // La connexion se fait désormais sur la page partagée (voir app/page.tsx).
           router.push("/");
@@ -251,7 +259,10 @@ export default function ReceiverPage() {
     let networkListener: { remove: () => void } | undefined;
     void Network.addListener("networkStatusChange", (status) => {
       setOnline(status.connected);
-      if (status.connected) syncRef.current();
+      if (status.connected) {
+        syncRef.current();
+        void verifierMiseAJour();
+      }
     }).then((listener) => {
       networkListener = listener;
     }).catch((networkError: unknown) => {
@@ -261,6 +272,7 @@ export default function ReceiverPage() {
     const onOnline = () => {
       setOnline(true);
       syncRef.current();
+      void verifierMiseAJour();
     };
     const onOffline = () => setOnline(false);
     window.addEventListener("online", onOnline);

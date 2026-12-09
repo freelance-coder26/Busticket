@@ -1,4 +1,6 @@
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api").replace(/\/+$/, "");
+// Exporté pour features/app-updater.js : le plugin Capacitor Updater télécharge lui-même le bundle
+// via son client HTTP natif, il a donc besoin d'une URL absolue (jamais relative comme ici ailleurs).
+export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api").replace(/\/+$/, "");
 const SESSION_KEY = "busticket-admin-session";
 // Le jeton d'accès ne vit qu'en mémoire : jamais persisté, pour limiter l'impact d'une XSS.
 // Le jeton de renouvellement n'est plus connu du JavaScript : il voyage en cookie HttpOnly.

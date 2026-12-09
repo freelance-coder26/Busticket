@@ -42,6 +42,25 @@ Le frontend est exporté statiquement dans `frontend/out/`. Servir ce répertoir
 
 Ne pas utiliser `db:migrate` en production; cette commande est destinée au développement. Vérifier les migrations et prévoir une fenêtre de maintenance avant `db:deploy`.
 
+## Mise à jour OTA de l'app receveur (Android)
+
+L'APK receveur embarque `@capgo/capacitor-updater` en mode "No Cloud" auto-hébergé (voir `frontend/capacitor.config.ts`, `backend/src/routes/app-updates.js` et `frontend/features/receiver/app-updater.js`) : une fois cette version installée sur un appareil, les mises à jour du JavaScript/HTML/CSS (nouvelles fonctionnalités, correctifs) se propagent sans réinstallation manuelle de l'APK. Seul le code web est concerné; un changement natif (nouveau plugin Capacitor, permission Android) exige toujours une reconstruction et une réinstallation de l'APK.
+
+Pour publier une nouvelle version :
+
+```powershell
+cd frontend
+$env:NEXT_PUBLIC_API_URL = "https://api.exemple.com/api"   # URL publique, jamais localhost
+npm run build
+
+cd ../backend
+npm run app-update:publish -- --version 1.2.3
+```
+
+Le script (`backend/scripts/publish-app-update.js`) zippe `frontend/out/`, calcule lui-même le sha256 (jamais fourni par l'appelant) et écrit un nouveau bundle en base (table `MiseAJourApp`, stockée comme le reste des données métier — donc couverte par les mêmes sauvegardes planifiées ci-dessous, sans volume ni infrastructure supplémentaire). Il accède directement à la base via Prisma, sur le même modèle que `prisma/seed.js` : il n'existe volontairement aucun endpoint HTTP d'upload (le corps JSON de l'API est limité à 256 ko).
+
+L'app receveur interroge `GET /app-updates/android/latest` (route publique) à chaque reprise de connexion et télécharge la nouvelle version en arrière-plan si elle diffère de la version active; elle ne l'applique jamais immédiatement (`next()`, jamais `set()`) pour ne pas interrompre une vente en cours — l'activation a lieu à la prochaine mise en arrière-plan ou au redémarrage de l'app. Un bundle qui échoue à démarrer (erreur JavaScript bloquante) revient automatiquement à la dernière version qui fonctionnait (`notifyAppReady()`, appelé au tout début du démarrage).
+
 ## Sauvegarde PostgreSQL
 
 Planifier une sauvegarde cohérente et chiffrée, stockée hors du serveur de base, avec des droits d'accès restreints. Une sauvegarde de volume/serveur n'est pas un substitut à `pg_dump`.
