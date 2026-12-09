@@ -11,7 +11,7 @@ const integrationEnabled = Boolean(process.env.DATABASE_URL);
 const { default: app } = await import("../src/app.js");
 const { prisma } = await import("../src/db.js");
 
-test("espace plateforme : création de transporteur, droits et cloisonnement du journal d'audit", { skip: !integrationEnabled }, async () => {
+test("espace plateforme : création de transporteur, droits et cloisonnement du journal d'audit", { skip: !integrationEnabled }, async (context) => {
   const suffix = randomBytes(6).toString("hex");
   const password = randomBytes(18).toString("base64url");
   const { default: bcrypt } = await import("bcryptjs");
@@ -49,93 +49,107 @@ test("espace plateforme : création de transporteur, droits et cloisonnement du 
   });
 
   let createdCarrierId;
+  // Partagés entre plusieurs sous-tests ci-dessous (produits par l'un, relus par d'autres) : déclarés
+  // ici pour rester visibles d'un sous-test à l'autre malgré leur portée de fonction.
+  let created;
+  let newOwner;
+  let newOwnerToken;
+
   try {
     const adminToken = await login(platformAdmin);
     const ownerToken = await login(existingOwner);
     const unknownId = "00000000-0000-4000-8000-000000000000";
 
-    // Un compte transporteur ordinaire n'a pas accès à l'espace plateforme.
-    const forbiddenList = await request("/transporteurs", ownerToken);
-    assert.equal(forbiddenList.status, 403);
-    const forbiddenCreate = await request("/transporteurs", ownerToken, "POST", {
-      nom: "Tentative", nomPrincipal: "X",
+    await context.test("un compte transporteur ordinaire n'a pas accès à l'espace plateforme", async () => {
+      const forbiddenList = await request("/transporteurs", ownerToken);
+      assert.equal(forbiddenList.status, 403);
+      const forbiddenCreate = await request("/transporteurs", ownerToken, "POST", {
+        nom: "Tentative", nomPrincipal: "X",
+      });
+      assert.equal(forbiddenCreate.status, 403);
     });
-    assert.equal(forbiddenCreate.status, 403);
 
-    // Création d'un nouveau transporteur et de son compte principal, par la vraie route : le serveur
-    // génère lui-même l'identifiant et le mot de passe (voir utils/generate-login.js et
-    // utils/generate-password.js), jamais la plateforme.
-    const createResponse = await request("/transporteurs", adminToken, "POST", {
-      nom: `Nouveau ${suffix}`,
-      nomPrincipal: "Responsable",
+    await context.test("création d'un transporteur par la vraie route : identifiants générés par le serveur, connexion immédiate, audit", async () => {
+      // Création d'un nouveau transporteur et de son compte principal, par la vraie route : le serveur
+      // génère lui-même l'identifiant et le mot de passe (voir utils/generate-login.js et
+      // utils/generate-password.js), jamais la plateforme.
+      const createResponse = await request("/transporteurs", adminToken, "POST", {
+        nom: `Nouveau ${suffix}`,
+        nomPrincipal: "Responsable",
+      });
+      assert.equal(createResponse.status, 201);
+      created = await createResponse.json();
+      createdCarrierId = created.transporteur.id;
+      assert.equal(created.transporteur.nom, `Nouveau ${suffix}`);
+      assert.equal(created.comptePrincipal.role, "TRANSPORTEUR");
+      assert.match(created.comptePrincipal.login, /^tra-[a-z]{5}\d{2}$/);
+      assert.equal(typeof created.comptePrincipal.motDePasseGenere, "string");
+
+      // Le compte principal créé peut se connecter immédiatement avec le mot de passe généré.
+      newOwner = await prisma.utilisateur.findUnique({ where: { id: created.comptePrincipal.id } });
+      newOwnerToken = await login(newOwner, created.comptePrincipal.motDePasseGenere);
+      const meResponse = await request("/auth/me", newOwnerToken);
+      assert.equal((await meResponse.json()).utilisateur.transporteurId, createdCarrierId);
+
+      // La création est journalisée, rattachée au nouveau transporteur créé.
+      const auditOfNewCarrier = await prisma.journalAudit.findFirst({
+        where: { transporteurId: createdCarrierId, action: "TRANSPORTEUR_CREE" },
+      });
+      assert.ok(auditOfNewCarrier);
     });
-    assert.equal(createResponse.status, 201);
-    const created = await createResponse.json();
-    createdCarrierId = created.transporteur.id;
-    assert.equal(created.transporteur.nom, `Nouveau ${suffix}`);
-    assert.equal(created.comptePrincipal.role, "TRANSPORTEUR");
-    assert.match(created.comptePrincipal.login, /^tra-[a-z]{5}\d{2}$/);
-    assert.equal(typeof created.comptePrincipal.motDePasseGenere, "string");
 
-    // Le compte principal créé peut se connecter immédiatement avec le mot de passe généré.
-    const newOwner = await prisma.utilisateur.findUnique({ where: { id: created.comptePrincipal.id } });
-    const newOwnerToken = await login(newOwner, created.comptePrincipal.motDePasseGenere);
-    const meResponse = await request("/auth/me", newOwnerToken);
-    assert.equal((await meResponse.json()).utilisateur.transporteurId, createdCarrierId);
+    await context.test("réinitialisation du mot de passe du compte principal révoque l'ancien et impose un changement", async () => {
+      // Réinitialisation du mot de passe du compte principal : un nouveau mot de passe est généré par le
+      // serveur (jamais choisi par la plateforme), l'ancien cesse immédiatement de fonctionner, et le
+      // changement est imposé à la prochaine connexion (même raisonnement qu'à la création).
+      const resetResponse = await request(`/transporteurs/${createdCarrierId}`, adminToken, "PATCH", { reinitialiserMotDePasse: true });
+      assert.equal(resetResponse.status, 200);
+      const resetBody = await resetResponse.json();
+      assert.equal(resetBody.comptePrincipal.id, created.comptePrincipal.id);
+      assert.equal(typeof resetBody.comptePrincipal.motDePasseGenere, "string");
+      assert.notEqual(resetBody.comptePrincipal.motDePasseGenere, created.comptePrincipal.motDePasseGenere);
 
-    // La création est journalisée, rattachée au nouveau transporteur créé.
-    const auditOfNewCarrier = await prisma.journalAudit.findFirst({
-      where: { transporteurId: createdCarrierId, action: "TRANSPORTEUR_CREE" },
+      const oldPasswordLogin = await fetch(`${baseUrl}/auth/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ login: newOwner.login, motDePasse: created.comptePrincipal.motDePasseGenere }),
+      });
+      assert.equal(oldPasswordLogin.status, 401);
+
+      const resetOwnerToken = await login(newOwner, resetBody.comptePrincipal.motDePasseGenere);
+      const meAfterReset = await request("/auth/me", resetOwnerToken);
+      assert.equal((await meAfterReset.json()).utilisateur.doitChangerMotDePasse, true);
+
+      const resetAudit = await prisma.journalAudit.findFirst({
+        where: { transporteurId: createdCarrierId, action: "UTILISATEUR_MODIFIE", entiteId: created.comptePrincipal.id },
+      });
+      assert.ok(resetAudit);
     });
-    assert.ok(auditOfNewCarrier);
 
-    // Réinitialisation du mot de passe du compte principal : un nouveau mot de passe est généré par le
-    // serveur (jamais choisi par la plateforme), l'ancien cesse immédiatement de fonctionner, et le
-    // changement est imposé à la prochaine connexion (même raisonnement qu'à la création).
-    const resetResponse = await request(`/transporteurs/${createdCarrierId}`, adminToken, "PATCH", { reinitialiserMotDePasse: true });
-    assert.equal(resetResponse.status, 200);
-    const resetBody = await resetResponse.json();
-    assert.equal(resetBody.comptePrincipal.id, created.comptePrincipal.id);
-    assert.equal(typeof resetBody.comptePrincipal.motDePasseGenere, "string");
-    assert.notEqual(resetBody.comptePrincipal.motDePasseGenere, created.comptePrincipal.motDePasseGenere);
+    await context.test("désactivation d'un transporteur : accès coupé immédiatement, et 404 propre pour un identifiant inconnu", async () => {
+      // Un identifiant de transporteur inconnu reste un 404 propre, y compris pour une réinitialisation.
+      const resetUnknown = await request(`/transporteurs/${unknownId}`, adminToken, "PATCH", { reinitialiserMotDePasse: true });
+      assert.equal(resetUnknown.status, 404);
 
-    const oldPasswordLogin = await fetch(`${baseUrl}/auth/login`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ login: newOwner.login, motDePasse: created.comptePrincipal.motDePasseGenere }),
+      // Désactivation : la réponse reflète le changement, et un identifiant inconnu reste un 404 propre.
+      const deactivate = await request(`/transporteurs/${createdCarrierId}`, adminToken, "PATCH", { actif: false });
+      assert.equal(deactivate.status, 200);
+      assert.equal((await deactivate.json()).transporteur.actif, false);
+      const notFound = await request(`/transporteurs/${unknownId}`, adminToken, "PATCH", { actif: true });
+      assert.equal(notFound.status, 404);
+
+      // Un compte du transporteur désactivé perd l'accès dès son prochain appel authentifié (voir
+      // middleware/authenticate.js, qui revérifie Transporteur.actif à chaque requête).
+      const afterDeactivation = await request("/auth/me", newOwnerToken);
+      assert.equal(afterDeactivation.status, 401);
+      assert.equal((await afterDeactivation.json()).code, "COMPTE_INACTIF");
     });
-    assert.equal(oldPasswordLogin.status, 401);
 
-    const resetOwnerToken = await login(newOwner, resetBody.comptePrincipal.motDePasseGenere);
-    const meAfterReset = await request("/auth/me", resetOwnerToken);
-    assert.equal((await meAfterReset.json()).utilisateur.doitChangerMotDePasse, true);
-
-    const resetAudit = await prisma.journalAudit.findFirst({
-      where: { transporteurId: createdCarrierId, action: "UTILISATEUR_MODIFIE", entiteId: created.comptePrincipal.id },
+    await context.test("cloisonnement du journal d'audit : un transporteur ne voit jamais les événements d'un autre", async () => {
+      const existingCarrierAudit = await request("/journal-audit", ownerToken);
+      const existingEvents = (await existingCarrierAudit.json()).evenements;
+      assert.ok(!existingEvents.some((event) => event.action === "TRANSPORTEUR_CREE"));
     });
-    assert.ok(resetAudit);
-
-    // Un identifiant de transporteur inconnu reste un 404 propre, y compris pour une réinitialisation.
-    const resetUnknown = await request(`/transporteurs/${unknownId}`, adminToken, "PATCH", { reinitialiserMotDePasse: true });
-    assert.equal(resetUnknown.status, 404);
-
-    // Désactivation : la réponse reflète le changement, et un identifiant inconnu reste un 404 propre.
-    const deactivate = await request(`/transporteurs/${createdCarrierId}`, adminToken, "PATCH", { actif: false });
-    assert.equal(deactivate.status, 200);
-    assert.equal((await deactivate.json()).transporteur.actif, false);
-    const notFound = await request(`/transporteurs/${unknownId}`, adminToken, "PATCH", { actif: true });
-    assert.equal(notFound.status, 404);
-
-    // Un compte du transporteur désactivé perd l'accès dès son prochain appel authentifié (voir
-    // middleware/authenticate.js, qui revérifie Transporteur.actif à chaque requête).
-    const afterDeactivation = await request("/auth/me", newOwnerToken);
-    assert.equal(afterDeactivation.status, 401);
-    assert.equal((await afterDeactivation.json()).code, "COMPTE_INACTIF");
-
-    // Cloisonnement du journal d'audit : le transporteur existant ne voit jamais les événements du nouveau.
-    const existingCarrierAudit = await request("/journal-audit", ownerToken);
-    const existingEvents = (await existingCarrierAudit.json()).evenements;
-    assert.ok(!existingEvents.some((event) => event.action === "TRANSPORTEUR_CREE"));
   } finally {
     await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
     if (createdCarrierId) {
@@ -156,7 +170,7 @@ test("espace plateforme : création de transporteur, droits et cloisonnement du 
   }
 });
 
-test("/transporteurs/stats : agrégat multi-tenant réservé à la plateforme", { skip: !integrationEnabled }, async () => {
+test("/transporteurs/stats : agrégat multi-tenant réservé à la plateforme", { skip: !integrationEnabled }, async (context) => {
   const suffix = randomBytes(6).toString("hex");
   const password = randomBytes(18).toString("base64url");
   const { default: bcrypt } = await import("bcryptjs");
@@ -241,38 +255,44 @@ test("/transporteurs/stats : agrégat multi-tenant réservé à la plateforme", 
     assert.ok(rowA, "le transporteur A doit apparaître dans l'agrégat");
     assert.ok(rowB, "le transporteur B doit apparaître dans l'agrégat");
 
-    // Seule la vente non annulée compte dans les tickets/recettes de la période.
-    assert.equal(rowA.tickets, 1);
-    assert.equal(rowA.recettesGnf, 6000);
-    assert.equal(rowA.busActifs, 1);
-    assert.equal(rowA.receveursActifs, 1);
-    assert.equal(rowA.silencieux, false);
-    // La « dernière vente », elle, n'est jamais bornée par l'annulation : c'est la vente annulée
-    // (plus récente) qui doit apparaître, pour rester un vrai signal d'activité.
-    assert.equal(rowA.derniereVenteAt, saleAnnulee.vendueAtClient.toISOString());
-
-    // B a un bus actif mais aucune vente sur la période : silencieux.
-    assert.equal(rowB.tickets, 0);
-    assert.equal(rowB.recettesGnf, 0);
-    assert.equal(rowB.busActifs, 1);
-    assert.equal(rowB.silencieux, true);
-    assert.equal(rowB.derniereVenteAt, null);
-
-    // Totaux globaux : au moins ces deux transporteurs (d'autres existent déjà en base, parfois en
-    // cours de test en parallèle, donc une borne large plutôt qu'une égalité exacte).
-    assert.ok(stats.global.transporteursActifs >= 2);
-    assert.ok(stats.global.recettesTotalesGnf >= 6000);
-    assert.ok(stats.global.ticketsVendus >= 1);
-
-    // Un rôle non plateforme n'a jamais accès à cette vue consolidée.
-    const receiverLogin = await fetch(`${baseUrl}/auth/login`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ login: receiverA.login, motDePasse: password }),
+    await context.test("transporteur actif avec ventes : tickets, recettes, bus/receveurs actifs et dernière vente non bornée par l'annulation", () => {
+      // Seule la vente non annulée compte dans les tickets/recettes de la période.
+      assert.equal(rowA.tickets, 1);
+      assert.equal(rowA.recettesGnf, 6000);
+      assert.equal(rowA.busActifs, 1);
+      assert.equal(rowA.receveursActifs, 1);
+      assert.equal(rowA.silencieux, false);
+      // La « dernière vente », elle, n'est jamais bornée par l'annulation : c'est la vente annulée
+      // (plus récente) qui doit apparaître, pour rester un vrai signal d'activité.
+      assert.equal(rowA.derniereVenteAt, saleAnnulee.vendueAtClient.toISOString());
     });
-    const { accessToken: receiverToken } = await receiverLogin.json();
-    const forbidden = await fetch(`${baseUrl}/transporteurs/stats`, { headers: { authorization: `Bearer ${receiverToken}` } });
-    assert.equal(forbidden.status, 403);
+
+    await context.test("transporteur actif sans aucune vente sur la période : silencieux", () => {
+      assert.equal(rowB.tickets, 0);
+      assert.equal(rowB.recettesGnf, 0);
+      assert.equal(rowB.busActifs, 1);
+      assert.equal(rowB.silencieux, true);
+      assert.equal(rowB.derniereVenteAt, null);
+    });
+
+    await context.test("les totaux globaux couvrent au moins les transporteurs créés par ce test", () => {
+      // Totaux globaux : au moins ces deux transporteurs (d'autres existent déjà en base, parfois en
+      // cours de test en parallèle, donc une borne large plutôt qu'une égalité exacte).
+      assert.ok(stats.global.transporteursActifs >= 2);
+      assert.ok(stats.global.recettesTotalesGnf >= 6000);
+      assert.ok(stats.global.ticketsVendus >= 1);
+    });
+
+    await context.test("un rôle non plateforme n'a jamais accès à cette vue consolidée", async () => {
+      const receiverLogin = await fetch(`${baseUrl}/auth/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ login: receiverA.login, motDePasse: password }),
+      });
+      const { accessToken: receiverToken } = await receiverLogin.json();
+      const forbidden = await fetch(`${baseUrl}/transporteurs/stats`, { headers: { authorization: `Bearer ${receiverToken}` } });
+      assert.equal(forbidden.status, 403);
+    });
   } finally {
     await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
     await prisma.$transaction([

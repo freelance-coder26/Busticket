@@ -118,7 +118,7 @@ async function login(baseUrl, account, password) {
   return (await response.json()).accessToken;
 }
 
-test("clôture d'un trajet : total recalculé, écart, double clôture, vente refusée après clôture", { skip: !integrationEnabled }, async () => {
+test("clôture d'un trajet : total recalculé, écart, double clôture, vente refusée après clôture", { skip: !integrationEnabled }, async (context) => {
   const suffix = randomBytes(6).toString("hex");
   const password = randomBytes(18).toString("base64url");
   const { default: bcrypt } = await import("bcryptjs");
@@ -135,65 +135,75 @@ test("clôture d'un trajet : total recalculé, écart, double clôture, vente re
       ventes: [{ troncons: 1, montantGnf: 2000 }, { troncons: 1, montantGnf: 2000 }, { troncons: 3, montantGnf: 6000 }],
     });
 
-    const compte = await request(`/services/${service.id}/compte-cloture`, receiverToken);
-    assert.equal(compte.status, 200);
-    const compteData = await compte.json();
-    assert.equal(compteData.totalAttenduGnf, 10000);
-    assert.deepEqual(
-      [...compteData.ticketsParPrix].sort((a, b) => a.montantGnf - b.montantGnf),
-      [{ montantGnf: 2000, tickets: 2, sousTotalGnf: 4000 }, { montantGnf: 6000, tickets: 1, sousTotalGnf: 6000 }],
-    );
-
-    // Une réimpression (DUPLICATA) ne crée jamais de nouvelle vente : son compteur n'entre donc jamais
-    // dans le compte de clôture.
-    const uneVente = await prisma.vente.findFirst({ where: { serviceId: service.id } });
-    await prisma.vente.update({ where: { id: uneVente.id }, data: { duplicataCount: 3 } });
-    const compteApresReimpression = await request(`/services/${service.id}/compte-cloture`, receiverToken);
-    const compteApresReimpressionData = await compteApresReimpression.json();
-    assert.equal(compteApresReimpressionData.totalAttenduGnf, 10000);
-    assert.equal(compteApresReimpressionData.ticketsParPrix.reduce((total, ligne) => total + ligne.tickets, 0), 3);
-
-    // Écart négatif (manque de caisse) : totaux du trajet = somme des tickets, écart = comptées - attendu.
-    const closeShort = await request(`/services/${service.id}/cloture`, receiverToken, "POST", { especesCompteesGnf: 9000 });
-    assert.equal(closeShort.status, 200);
-    const closeShortData = await closeShort.json();
-    assert.equal(closeShortData.ecartGnf, -1000);
-    assert.equal(closeShortData.service.statut, "CLOTURE");
-
-    // Double appui (ou reprise après coupure réseau juste après une clôture réussie) : refusé, pas rejoué.
-    const secondClose = await request(`/services/${service.id}/cloture`, receiverToken, "POST", { especesCompteesGnf: 9000 });
-    assert.equal(secondClose.status, 409);
-    assert.equal((await secondClose.json()).code, "TRAJET_DEJA_CLOTURE");
-
-    // Vente impossible après clôture.
-    const now = new Date();
-    const jour = now.toISOString().slice(0, 10).replace(/-/g, "");
-    const refusedSale = await request("/sync/ventes", receiverToken, "POST", {
-      ventes: [{
-        clientVenteId: randomUUID(),
-        numeroTicket: `${fixture.bus.code}-${jour}-0099`,
-        serviceId: service.id,
-        appareilId: fixture.device.id,
-        troncons: 1,
-        prixUnitaireGnf: 2000,
-        montantGnf: 2000,
-        vendueAtClient: now.toISOString(),
-      }],
+    await context.test("le compte de clôture recalcule le total attendu et regroupe par prix", async () => {
+      const compte = await request(`/services/${service.id}/compte-cloture`, receiverToken);
+      assert.equal(compte.status, 200);
+      const compteData = await compte.json();
+      assert.equal(compteData.totalAttenduGnf, 10000);
+      assert.deepEqual(
+        [...compteData.ticketsParPrix].sort((a, b) => a.montantGnf - b.montantGnf),
+        [{ montantGnf: 2000, tickets: 2, sousTotalGnf: 4000 }, { montantGnf: 6000, tickets: 1, sousTotalGnf: 6000 }],
+      );
     });
-    assert.equal(refusedSale.status, 200);
-    assert.equal((await refusedSale.json()).ventes[0].statut, "REFUSEE");
 
-    const persisted = await prisma.service.findUnique({ where: { id: service.id } });
-    assert.equal(persisted.totalAttenduGnf, 10000);
-    assert.equal(persisted.especesCompteesGnf, 9000);
-    assert.equal(persisted.ecartGnf, -1000);
+    await context.test("une réimpression ne crée jamais de nouvelle vente : son compteur n'entre pas dans le compte", async () => {
+      // Une réimpression (DUPLICATA) ne crée jamais de nouvelle vente : son compteur n'entre donc jamais
+      // dans le compte de clôture.
+      const uneVente = await prisma.vente.findFirst({ where: { serviceId: service.id } });
+      await prisma.vente.update({ where: { id: uneVente.id }, data: { duplicataCount: 3 } });
+      const compteApresReimpression = await request(`/services/${service.id}/compte-cloture`, receiverToken);
+      const compteApresReimpressionData = await compteApresReimpression.json();
+      assert.equal(compteApresReimpressionData.totalAttenduGnf, 10000);
+      assert.equal(compteApresReimpressionData.ticketsParPrix.reduce((total, ligne) => total + ligne.tickets, 0), 3);
+    });
+
+    await context.test("écart négatif (manque de caisse) à la clôture du trajet", async () => {
+      // Écart négatif (manque de caisse) : totaux du trajet = somme des tickets, écart = comptées - attendu.
+      const closeShort = await request(`/services/${service.id}/cloture`, receiverToken, "POST", { especesCompteesGnf: 9000 });
+      assert.equal(closeShort.status, 200);
+      const closeShortData = await closeShort.json();
+      assert.equal(closeShortData.ecartGnf, -1000);
+      assert.equal(closeShortData.service.statut, "CLOTURE");
+    });
+
+    await context.test("un double appui sur la clôture du trajet est refusé, pas rejoué", async () => {
+      // Double appui (ou reprise après coupure réseau juste après une clôture réussie) : refusé, pas rejoué.
+      const secondClose = await request(`/services/${service.id}/cloture`, receiverToken, "POST", { especesCompteesGnf: 9000 });
+      assert.equal(secondClose.status, 409);
+      assert.equal((await secondClose.json()).code, "TRAJET_DEJA_CLOTURE");
+    });
+
+    await context.test("une vente est refusée après clôture, et les totaux figés restent inchangés", async () => {
+      // Vente impossible après clôture.
+      const now = new Date();
+      const jour = now.toISOString().slice(0, 10).replace(/-/g, "");
+      const refusedSale = await request("/sync/ventes", receiverToken, "POST", {
+        ventes: [{
+          clientVenteId: randomUUID(),
+          numeroTicket: `${fixture.bus.code}-${jour}-0099`,
+          serviceId: service.id,
+          appareilId: fixture.device.id,
+          troncons: 1,
+          prixUnitaireGnf: 2000,
+          montantGnf: 2000,
+          vendueAtClient: now.toISOString(),
+        }],
+      });
+      assert.equal(refusedSale.status, 200);
+      assert.equal((await refusedSale.json()).ventes[0].statut, "REFUSEE");
+
+      const persisted = await prisma.service.findUnique({ where: { id: service.id } });
+      assert.equal(persisted.totalAttenduGnf, 10000);
+      assert.equal(persisted.especesCompteesGnf, 9000);
+      assert.equal(persisted.ecartGnf, -1000);
+    });
   } finally {
     await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
     await cleanupCarrier(fixture.carrier.id);
   }
 });
 
-test("clôture de journée : regroupement par jour, cheval sur minuit, anomalie, cloisonnement", { skip: !integrationEnabled }, async () => {
+test("clôture de journée : regroupement par jour, cheval sur minuit, anomalie, cloisonnement", { skip: !integrationEnabled }, async (context) => {
   const suffix = randomBytes(6).toString("hex");
   const password = randomBytes(18).toString("base64url");
   const { default: bcrypt } = await import("bcryptjs");
@@ -204,95 +214,111 @@ test("clôture de journée : regroupement par jour, cheval sur minuit, anomalie,
   await new Promise((resolve) => server.once("listening", resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}/api`;
   const request = makeRequest(baseUrl);
+
+  // Partagé entre plusieurs sous-tests ci-dessous (produit par l'un, relu par d'autres) : déclaré ici
+  // pour rester visible d'un sous-test à l'autre malgré leur portée de fonction.
+  let rapport;
+
   try {
     const receiverToken = await login(baseUrl, fixtureA.receiver, password);
     const ownerToken = await login(baseUrl, fixtureA.owner, password);
     const otherOwnerToken = await login(baseUrl, fixtureB.owner, password);
 
-    // Sans aucun trajet clôturé, la journée ne peut pas être clôturée.
-    const etatVide = await request("/journees/etat", receiverToken);
-    assert.equal((await etatVide.json()).code, "AUCUN_TRAJET_CLOTURE");
-
-    const serviceClosed = await createServiceWithSales(fixtureA, {
-      debutAt: new Date(Date.now() - 3_600_000),
-      ventes: [{ troncons: 1, montantGnf: 2000 }],
-    });
-    await request(`/services/${serviceClosed.id}/cloture`, receiverToken, "POST", { especesCompteesGnf: 2000 });
-
-    // Un trajet ouvert bloque la clôture de journée même s'il existe déjà un trajet clôturé.
-    const serviceOpen = await createServiceWithSales(fixtureA, { debutAt: new Date(), ventes: [] });
-    const etatOuvert = await request("/journees/etat", receiverToken);
-    assert.equal((await etatOuvert.json()).code, "TRAJET_OUVERT");
-    await request(`/services/${serviceOpen.id}/cloture`, receiverToken, "POST", { especesCompteesGnf: 0 });
-
-    const etatPret = await request("/journees/etat", receiverToken);
-    const etatPretData = await etatPret.json();
-    assert.equal(etatPretData.peutCloturer, true);
-    assert.equal(etatPretData.trajetsEligibles, 2);
-
-    // Rapport = somme des trajets du jour, instantané figé identique au recalcul (aucune anomalie ici).
-    const cloture = await request("/journees/cloture", receiverToken, "POST", {});
-    assert.equal(cloture.status, 201);
-    const rapport = (await cloture.json()).rapport;
-    assert.equal(rapport.nombreTrajets, 2);
-    assert.equal(rapport.totalAttenduGnf, 2000);
-    assert.equal(rapport.totalEspecesCompteesGnf, 2000);
-    assert.equal(rapport.totalEcartGnf, 0);
-    assert.equal(rapport.totalTickets, 1);
-
-    // Double appui sur « Clôturer la journée » : la journée vient d'être reportée, plus rien à reporter.
-    const clotureRejouee = await request("/journees/cloture", receiverToken, "POST", {});
-    assert.equal(clotureRejouee.status, 409);
-    assert.equal((await clotureRejouee.json()).code, "AUCUN_TRAJET_CLOTURE");
-
-    // Cloisonnement entre transporteurs : jamais visible depuis un autre transporteur.
-    const foreignDetail = await request(`/journees/${rapport.id}`, otherOwnerToken);
-    assert.equal(foreignDetail.status, 404);
-    const ownDetail = await request(`/journees/${rapport.id}`, ownerToken);
-    assert.equal(ownDetail.status, 200);
-
-    // Cohérence avec l'espace transporteur : les recettes du tableau de bord (/rapports, déjà
-    // existant) et le total attendu du rapport journalier viennent tous deux de la même somme de
-    // ventes actives — ils doivent donc coïncider pour ce receveur sur cette journée.
-    const today = new Date().toISOString().slice(0, 10);
-    const dashboard = await request(`/rapports?du=${today}&au=${today}`, ownerToken);
-    const dashboardData = await dashboard.json();
-    const receiverRow = dashboardData.parReceveur.find((row) => row.cle === fixtureA.receiver.nom);
-    assert.ok(receiverRow);
-    assert.equal(receiverRow.recettesGnf, rapport.totalAttenduGnf);
-
-    // Trajet à cheval sur minuit : débuté la veille, clôturé après minuit — compté dans la journée de
-    // son heure de DÉBUT (un jour déjà sans rapport, puisque différent du jour reporté ci-dessus).
-    const veille = new Date(Date.UTC(2026, 0, 1, 23, 40, 0));
-    const chevalMinuit = await createServiceWithSales(fixtureA, { debutAt: veille, ventes: [{ troncons: 1, montantGnf: 2000 }] });
-    await prisma.service.update({ where: { id: chevalMinuit.id }, data: { finAt: new Date(Date.UTC(2026, 0, 2, 0, 15, 0)) } });
-    await request(`/services/${chevalMinuit.id}/cloture`, receiverToken, "POST", { especesCompteesGnf: 2000 });
-    const etatVeille = await request("/journees/etat", receiverToken);
-    assert.equal((await etatVeille.json()).dateJour, "2026-01-01");
-    const clotureVeille = await request("/journees/cloture", receiverToken, "POST", {});
-    const rapportVeille = (await clotureVeille.json()).rapport;
-    assert.equal(rapportVeille.dateJour, "2026-01-01");
-
-    // Anomalie : une vente d'un trajet déjà clôturé est annulée avant que la journée ne soit clôturée —
-    // le recalcul ne correspond plus au total figé à la clôture du trajet : la clôture de journée doit
-    // bloquer et laisser une trace, sans rattacher ce trajet à aucun rapport.
-    const serviceAnomalie = await createServiceWithSales(fixtureA, {
-      debutAt: new Date(Date.UTC(2026, 0, 3, 10, 0, 0)),
-      ventes: [{ troncons: 1, montantGnf: 2000 }],
-    });
-    await request(`/services/${serviceAnomalie.id}/cloture`, receiverToken, "POST", { especesCompteesGnf: 2000 });
-    const venteAnomalie = await prisma.vente.findFirst({ where: { serviceId: serviceAnomalie.id } });
-    await prisma.annulation.create({
-      data: { transporteurId: fixtureA.carrier.id, venteId: venteAnomalie.id, auteurId: fixtureA.owner.id, motif: "Test anomalie" },
+    await context.test("sans aucun trajet clôturé, la journée ne peut pas être clôturée", async () => {
+      const etatVide = await request("/journees/etat", receiverToken);
+      assert.equal((await etatVide.json()).code, "AUCUN_TRAJET_CLOTURE");
     });
 
-    const clotureAnomalie = await request("/journees/cloture", receiverToken, "POST", {});
-    assert.equal(clotureAnomalie.status, 422);
-    assert.equal((await clotureAnomalie.json()).code, "ANOMALIE_RAPPORT");
-    const audit = await prisma.journalAudit.findFirst({ where: { transporteurId: fixtureA.carrier.id, action: "RAPPORT_ANOMALIE" } });
-    assert.ok(audit);
-    const stillUnreported = await prisma.service.findUnique({ where: { id: serviceAnomalie.id } });
-    assert.equal(stillUnreported.rapportJournalierId, null);
+    await context.test("un trajet ouvert bloque la clôture de journée, même avec un trajet déjà clôturé", async () => {
+      const serviceClosed = await createServiceWithSales(fixtureA, {
+        debutAt: new Date(Date.now() - 3_600_000),
+        ventes: [{ troncons: 1, montantGnf: 2000 }],
+      });
+      await request(`/services/${serviceClosed.id}/cloture`, receiverToken, "POST", { especesCompteesGnf: 2000 });
+
+      // Un trajet ouvert bloque la clôture de journée même s'il existe déjà un trajet clôturé.
+      const serviceOpen = await createServiceWithSales(fixtureA, { debutAt: new Date(), ventes: [] });
+      const etatOuvert = await request("/journees/etat", receiverToken);
+      assert.equal((await etatOuvert.json()).code, "TRAJET_OUVERT");
+      await request(`/services/${serviceOpen.id}/cloture`, receiverToken, "POST", { especesCompteesGnf: 0 });
+    });
+
+    await context.test("la clôture de journée produit un rapport regroupant tous les trajets du jour, non rejouable", async () => {
+      const etatPret = await request("/journees/etat", receiverToken);
+      const etatPretData = await etatPret.json();
+      assert.equal(etatPretData.peutCloturer, true);
+      assert.equal(etatPretData.trajetsEligibles, 2);
+
+      // Rapport = somme des trajets du jour, instantané figé identique au recalcul (aucune anomalie ici).
+      const cloture = await request("/journees/cloture", receiverToken, "POST", {});
+      assert.equal(cloture.status, 201);
+      rapport = (await cloture.json()).rapport;
+      assert.equal(rapport.nombreTrajets, 2);
+      assert.equal(rapport.totalAttenduGnf, 2000);
+      assert.equal(rapport.totalEspecesCompteesGnf, 2000);
+      assert.equal(rapport.totalEcartGnf, 0);
+      assert.equal(rapport.totalTickets, 1);
+
+      // Double appui sur « Clôturer la journée » : la journée vient d'être reportée, plus rien à reporter.
+      const clotureRejouee = await request("/journees/cloture", receiverToken, "POST", {});
+      assert.equal(clotureRejouee.status, 409);
+      assert.equal((await clotureRejouee.json()).code, "AUCUN_TRAJET_CLOTURE");
+    });
+
+    await context.test("cloisonnement entre transporteurs sur le détail d'une journée clôturée", async () => {
+      // Cloisonnement entre transporteurs : jamais visible depuis un autre transporteur.
+      const foreignDetail = await request(`/journees/${rapport.id}`, otherOwnerToken);
+      assert.equal(foreignDetail.status, 404);
+      const ownDetail = await request(`/journees/${rapport.id}`, ownerToken);
+      assert.equal(ownDetail.status, 200);
+    });
+
+    await context.test("le tableau de bord transporteur et le rapport journalier coïncident sur les recettes", async () => {
+      // Cohérence avec l'espace transporteur : les recettes du tableau de bord (/rapports, déjà
+      // existant) et le total attendu du rapport journalier viennent tous deux de la même somme de
+      // ventes actives — ils doivent donc coïncider pour ce receveur sur cette journée.
+      const today = new Date().toISOString().slice(0, 10);
+      const dashboard = await request(`/rapports?du=${today}&au=${today}`, ownerToken);
+      const dashboardData = await dashboard.json();
+      const receiverRow = dashboardData.parReceveur.find((row) => row.cle === fixtureA.receiver.nom);
+      assert.ok(receiverRow);
+      assert.equal(receiverRow.recettesGnf, rapport.totalAttenduGnf);
+    });
+
+    await context.test("un trajet à cheval sur minuit est compté dans la journée de son heure de début", async () => {
+      const veille = new Date(Date.UTC(2026, 0, 1, 23, 40, 0));
+      const chevalMinuit = await createServiceWithSales(fixtureA, { debutAt: veille, ventes: [{ troncons: 1, montantGnf: 2000 }] });
+      await prisma.service.update({ where: { id: chevalMinuit.id }, data: { finAt: new Date(Date.UTC(2026, 0, 2, 0, 15, 0)) } });
+      await request(`/services/${chevalMinuit.id}/cloture`, receiverToken, "POST", { especesCompteesGnf: 2000 });
+      const etatVeille = await request("/journees/etat", receiverToken);
+      assert.equal((await etatVeille.json()).dateJour, "2026-01-01");
+      const clotureVeille = await request("/journees/cloture", receiverToken, "POST", {});
+      const rapportVeille = (await clotureVeille.json()).rapport;
+      assert.equal(rapportVeille.dateJour, "2026-01-01");
+    });
+
+    await context.test("une vente annulée après la clôture d'un trajet bloque la clôture de journée (anomalie)", async () => {
+      // Anomalie : une vente d'un trajet déjà clôturé est annulée avant que la journée ne soit clôturée —
+      // le recalcul ne correspond plus au total figé à la clôture du trajet : la clôture de journée doit
+      // bloquer et laisser une trace, sans rattacher ce trajet à aucun rapport.
+      const serviceAnomalie = await createServiceWithSales(fixtureA, {
+        debutAt: new Date(Date.UTC(2026, 0, 3, 10, 0, 0)),
+        ventes: [{ troncons: 1, montantGnf: 2000 }],
+      });
+      await request(`/services/${serviceAnomalie.id}/cloture`, receiverToken, "POST", { especesCompteesGnf: 2000 });
+      const venteAnomalie = await prisma.vente.findFirst({ where: { serviceId: serviceAnomalie.id } });
+      await prisma.annulation.create({
+        data: { transporteurId: fixtureA.carrier.id, venteId: venteAnomalie.id, auteurId: fixtureA.owner.id, motif: "Test anomalie" },
+      });
+
+      const clotureAnomalie = await request("/journees/cloture", receiverToken, "POST", {});
+      assert.equal(clotureAnomalie.status, 422);
+      assert.equal((await clotureAnomalie.json()).code, "ANOMALIE_RAPPORT");
+      const audit = await prisma.journalAudit.findFirst({ where: { transporteurId: fixtureA.carrier.id, action: "RAPPORT_ANOMALIE" } });
+      assert.ok(audit);
+      const stillUnreported = await prisma.service.findUnique({ where: { id: serviceAnomalie.id } });
+      assert.equal(stillUnreported.rapportJournalierId, null);
+    });
   } finally {
     await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
     await cleanupCarrier(fixtureA.carrier.id);

@@ -40,6 +40,25 @@ export async function downloadSalesExport(from: string, to: string, format: "csv
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export async function downloadAuditExport(
+  from: string,
+  to: string,
+  action: string,
+  entite: string,
+  format: "csv" | "excel",
+): Promise<void> {
+  const query = new URLSearchParams({ du: from, au: to, format });
+  if (action) query.set("action", action);
+  if (entite) query.set("entite", entite);
+  const blob = await apiDownload(`/journal-audit/export?${query.toString()}`);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `journal-audit-${from}-${to}.${format === "excel" ? "xls" : "csv"}`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function getSaleDetail(id: string): Promise<SaleDetail> {
   const result = await apiRequest<{ vente: SaleDetail }>(`/ventes/${id}`);
   return result.vente;
@@ -59,6 +78,8 @@ type LoadAdminPageOptions = {
   lineId: string;
   receiverId: string;
   status: string;
+  action: string;
+  entite: string;
   role?: string;
 };
 
@@ -71,6 +92,8 @@ export async function loadAdminPage({
   lineId,
   receiverId,
   status,
+  action,
+  entite,
   role,
 }: LoadAdminPageOptions): Promise<Data> {
   // Le nouvel aperçu du jour (section 5) se recharge lui-même sur GET /dashboard : rien à préparer ici.
@@ -133,7 +156,10 @@ export async function loadAdminPage({
   }
 
   if (page === "audit") {
-    return apiRequest<{ evenements: AuditEvent[]; page: number; limite: number; total: number }>("/journal-audit?page=1&limit=50");
+    const query = new URLSearchParams({ page: String(pageNumber), limit: "50", du: from, au: to });
+    if (action) query.set("action", action);
+    if (entite) query.set("entite", entite);
+    return apiRequest<{ evenements: AuditEvent[]; page: number; limite: number; total: number }>(`/journal-audit?${query.toString()}`);
   }
 
   // "plateforme" (Vue d'ensemble, avec les indicateurs par période) et "transporteurs" (gestion pure :

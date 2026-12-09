@@ -280,7 +280,17 @@ export const openApiDocument = {
       },
     },
     "/journal-audit": {
-      get: { summary: "Journal d'audit du transporteur (paginé)", responses: { 200: { description: "Page du journal" } } },
+      get: {
+        summary: "Journal d'audit du transporteur (paginé, filtrable par période/action/entité)",
+        responses: { 200: { description: "Page du journal" } },
+      },
+    },
+    "/journal-audit/export": {
+      get: {
+        summary: "Exporter le journal d'audit d'une période (et action/entité optionnelles) en CSV ou Excel",
+        parameters: [{ name: "format", in: "query", required: true, schema: { type: "string", enum: ["csv", "excel"] } }],
+        responses: { 200: { description: "Fichier" } },
+      },
     },
     "/rapports": {
       get: {

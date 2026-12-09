@@ -238,6 +238,35 @@ test("synchronisation, isolation tenant, annulation et rapports", { skip: !integ
     // Le bus et le service de ce test sont créés directement via Prisma (pas via l'API), donc
     // seule l'annulation ci-dessus, passée par la vraie route, doit apparaître au journal.
     assert.ok(auditEvents.some((event) => event.action === "VENTE_ANNULEE"));
+    await context.test("journal-audit : filtrage par action/entité/période et export CSV/Excel incluent l'auteur", async () => {
+      const venteAnnulee = auditEvents.find((event) => event.action === "VENTE_ANNULEE");
+      // L'auteur n'était jusqu'ici jamais inclus par la route (voir routes/journal-audit.js) : ce
+      // champ restait toujours vide côté frontend quel que soit l'événement.
+      assert.equal(venteAnnulee.acteur?.nom, owner.nom);
+
+      const filteredByAction = await request("/journal-audit?action=VENTE_ANNULEE", ownerToken);
+      assert.ok((await filteredByAction.json()).evenements.every((event) => event.action === "VENTE_ANNULEE"));
+      const filteredByOtherAction = await request("/journal-audit?action=ACTION_INEXISTANTE", ownerToken);
+      assert.equal((await filteredByOtherAction.json()).evenements.length, 0);
+      const filteredByEntite = await request("/journal-audit?entite=Vente", ownerToken);
+      assert.ok((await filteredByEntite.json()).evenements.some((event) => event.action === "VENTE_ANNULEE"));
+      const filteredByPeriod = await request(`/journal-audit?du=${day}&au=${day}`, ownerToken);
+      assert.ok((await filteredByPeriod.json()).evenements.some((event) => event.action === "VENTE_ANNULEE"));
+      const invalidPeriod = await request("/journal-audit?du=pas-une-date", ownerToken);
+      assert.equal(invalidPeriod.status, 400);
+
+      const auditCsvExport = await request(`/journal-audit/export?du=${day}&au=${day}&format=csv`, ownerToken);
+      assert.equal(auditCsvExport.status, 200);
+      const auditCsvText = await auditCsvExport.text();
+      assert.match(auditCsvText, /VENTE_ANNULEE/);
+      assert.match(auditCsvText, new RegExp(owner.nom));
+      const auditExcelExport = await request(`/journal-audit/export?du=${day}&au=${day}&format=excel`, ownerToken);
+      assert.equal(auditExcelExport.status, 200);
+      const invalidAuditFormat = await request(`/journal-audit/export?du=${day}&au=${day}&format=pdf`, ownerToken);
+      assert.equal(invalidAuditFormat.status, 400);
+      const isolatedAuditExport = await request(`/journal-audit/export?du=${day}&au=${day}&format=csv`, otherToken);
+      assert.doesNotMatch(await isolatedAuditExport.text(), /VENTE_ANNULEE/);
+    });
     await context.test("la vente annulée reste persistée sans entrer dans les recettes", () => {
       assert.equal(sales.length, 2);
       assert.equal(reportData.total.recettesGnf, 6000);

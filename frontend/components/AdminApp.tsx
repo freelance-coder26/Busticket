@@ -45,6 +45,11 @@ const emptyStops: Stop[] = [
   { nom: "", position: 0 },
   { nom: "", position: 1 },
 ];
+// Références stables pour les valeurs de repli (voir sectionData/xRows plus bas) : un littéral `{}`/`[]`
+// recréé à chaque rendu casserait la mémoïsation de la valeur du contexte admin (useMemo, voir plus bas)
+// dès qu'une page n'a pas telle ou telle clé dans ses données.
+const emptySectionData: AdminSectionData = {};
+const emptyRows: never[] = [];
 
 // shared/admin-utils.js est du JS non typé : on reconstitue ici la forme exacte de navForRole()
 // (page autonome, ou groupe avec ses pages) pour que TypeScript distingue les deux cas.
@@ -125,21 +130,23 @@ export default function AdminApp() {
   const [salesLineId, setSalesLineId] = useState("");
   const [salesReceiverId, setSalesReceiverId] = useState("");
   const [salesStatus, setSalesStatus] = useState("");
+  const [auditAction, setAuditAction] = useState("");
+  const [auditEntite, setAuditEntite] = useState("");
   const [saleDetail, setSaleDetail] = useState<SaleDetail | null>(null);
   const [rapportDetail, setRapportDetail] = useState<RapportJournalierDetail | null>(null);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [promptRequest, setPromptRequest] = useState<PromptRequest | null>(null);
   const [infoRequest, setInfoRequest] = useState<InfoRequest | null>(null);
 
-  function requestConfirm(message: string, onConfirm: () => void) {
+  const requestConfirm = useCallback((message: string, onConfirm: () => void) => {
     setConfirmRequest({ message, onConfirm });
-  }
-  function requestPrompt(message: string, onSubmit: (value: string) => void, inputType?: "text" | "password") {
+  }, []);
+  const requestPrompt = useCallback((message: string, onSubmit: (value: string) => void, inputType?: "text" | "password") => {
     setPromptRequest({ message, onSubmit, inputType });
-  }
-  function requestInfo(message: string, password?: string) {
+  }, []);
+  const requestInfo = useCallback((message: string, password?: string) => {
     setInfoRequest({ message, password });
-  }
+  }, []);
 
   const pages = useMemo(() => pagesForRole(session?.utilisateur.role ?? ""), [session]);
   const nav = useMemo(() => navForRole(session?.utilisateur.role ?? "") as NavEntry[], [session]);
@@ -177,6 +184,8 @@ export default function AdminApp() {
         lineId: salesLineId,
         receiverId: salesReceiverId,
         status: salesStatus,
+        action: auditAction,
+        entite: auditEntite,
         role: user?.role,
       });
       setData((current) => ({ ...current, [page]: payload }));
@@ -185,7 +194,7 @@ export default function AdminApp() {
     } finally {
       setLoading(false);
     }
-  }, [salesBusId, salesFrom, salesLineId, salesPage, salesReceiverId, salesStatus, salesTo, user]);
+  }, [auditAction, auditEntite, salesBusId, salesFrom, salesLineId, salesPage, salesReceiverId, salesStatus, salesTo, user]);
 
   // Toujours la dernière version de loadPage (avec les filtres actuels), mais lue par un effet qui ne
   // doit se redéclencher que sur un changement de page/session — jamais à chaque changement de filtre
@@ -254,7 +263,34 @@ export default function AdminApp() {
     return () => window.clearTimeout(timer);
   }, [session, selectedPage]);
 
-  const setValue = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const setValue = useCallback((key: string, value: string) => setForm((current) => ({ ...current, [key]: value })), []);
+  const clearForm = useCallback(() => setForm({}), []);
+  const clearNetworkValidation = useCallback(() => setValidatedNetworkSnapshot(null), []);
+
+  const loadSales = useCallback((pageNumber: number, overrideFrom?: string, overrideTo?: string) => {
+    void loadPage("ventes", overrideFrom ?? salesFrom, overrideTo ?? salesTo, pageNumber);
+  }, [loadPage, salesFrom, salesTo]);
+
+  const loadJournees = useCallback((pageNumber: number) => {
+    void loadPage("journees", salesFrom, salesTo, pageNumber);
+  }, [loadPage, salesFrom, salesTo]);
+
+  const loadAudit = useCallback((pageNumber: number) => {
+    void loadPage("audit", salesFrom, salesTo, pageNumber);
+  }, [loadPage, salesFrom, salesTo]);
+
+  // Partagé par les deux pages de l'espace plateforme ("plateforme" et "transporteurs", voir
+  // shared/admin-utils.js) : recharge toujours la page actuellement affichée, pas une page figée.
+  const loadPlateforme = useCallback((overrideFrom?: string, overrideTo?: string) => {
+    void loadPage(selectedPage, overrideFrom ?? salesFrom, overrideTo ?? salesTo);
+  }, [loadPage, salesFrom, salesTo, selectedPage]);
+
+  // Pagination générique pour les listes principales qui n'ont pas de filtres propres
+  // (bus, lignes, utilisateurs, appareils) : recharge la page actuellement affichée avec le
+  // numéro de page demandé.
+  const loadPageNumber = useCallback((pageNumber: number) => {
+    void loadPage(selectedPage, salesFrom, salesTo, pageNumber);
+  }, [loadPage, salesFrom, salesTo, selectedPage]);
 
   async function logout() {
     setError("");
@@ -271,7 +307,7 @@ export default function AdminApp() {
     }
   }
 
-  async function runAction(path: string, method: "POST" | "PATCH" | "DELETE", body: unknown, success: string, page = selectedPage) {
+  const runAction = useCallback(async (path: string, method: "POST" | "PATCH" | "DELETE", body: unknown, success: string, page = selectedPage) => {
     setError("");
     setNotice("");
     setLoading(true);
@@ -298,7 +334,7 @@ export default function AdminApp() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [loadPage, selectedPage]);
 
   // Reflète la page (et l'onglet Équipe) courante dans l'URL, pour qu'elle reste un lien direct,
   // rechargeable et partageable (section 4). `replace` (pas `push`) : naviguer dans l'admin ne doit pas
@@ -358,7 +394,7 @@ export default function AdminApp() {
     }
   }
 
-  async function showSaleDetail(id: string) {
+  const showSaleDetail = useCallback(async (id: string) => {
     setLoading(true);
     setError("");
     try {
@@ -368,9 +404,9 @@ export default function AdminApp() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
-  async function showRapportDetail(id: string) {
+  const showRapportDetail = useCallback(async (id: string) => {
     setLoading(true);
     setError("");
     try {
@@ -380,9 +416,9 @@ export default function AdminApp() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
-  async function handleBusSubmit(event: FormEvent<HTMLFormElement>) {
+  const handleBusSubmit = useCallback(async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const body = {
       code: form.code?.trim(),
@@ -399,9 +435,9 @@ export default function AdminApp() {
     );
     if (editingBus) requestConfirm("Confirmer la modification de ce bus ?", () => void submit());
     else await submit();
-  }
+  }, [editingBus, form, requestConfirm, runAction]);
 
-  async function handleLineSubmit(event: FormEvent<HTMLFormElement>) {
+  const handleLineSubmit = useCallback(async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const stopErrors = validateStops(stops);
     if (!form.nom?.trim()) stopErrors.unshift("Le nom de la ligne est obligatoire.");
@@ -422,9 +458,9 @@ export default function AdminApp() {
     );
     if (editingLine) requestConfirm("Confirmer la modification de la ligne et de ses repères ?", () => void submit());
     else await submit();
-  }
+  }, [editingLine, form, networkValidated, requestConfirm, runAction, stops]);
 
-  function validateNetwork() {
+  const validateNetwork = useCallback(() => {
     setError("");
     setNotice("");
     const errors = [
@@ -438,9 +474,9 @@ export default function AdminApp() {
     }
     setValidatedNetworkSnapshot(networkSnapshot);
     setNotice("Réseau validé : les repères sont cohérents et ordonnés.");
-  }
+  }, [form, networkSnapshot, stops]);
 
-  async function handleTariffSubmit(event: FormEvent<HTMLFormElement>) {
+  const handleTariffSubmit = useCallback(async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const amount = Number(form.montantGnf);
     const effectiveDate = form.dateEffet ? new Date(form.dateEffet) : new Date();
@@ -452,9 +488,9 @@ export default function AdminApp() {
       `Confirmer le nouveau tarif de ${formatGnf(amount)} à partir du ${formatDate(effectiveDate, { dateStyle: "long" })} ?`,
       () => void runAction("/tarifs", "POST", { montantGnf: amount, dateEffet: effectiveDate.toISOString() }, "Nouveau tarif enregistré avec son historique."),
     );
-  }
+  }, [form, requestConfirm, runAction]);
 
-  async function handleDeviceSubmit(event: FormEvent<HTMLFormElement>) {
+  const handleDeviceSubmit = useCallback(async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const body = {
       nom: form.nom?.trim(),
@@ -469,9 +505,9 @@ export default function AdminApp() {
     );
     if (editingDevice) requestConfirm(`Confirmer la modification de ${editingDevice.nom} ?`, () => void submit());
     else await submit();
-  }
+  }, [editingDevice, form, requestConfirm, runAction]);
 
-  async function handleServiceSubmit(event: FormEvent<HTMLFormElement>) {
+  const handleServiceSubmit = useCallback(async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     await runAction("/services", "POST", {
       busId: form.busId,
@@ -480,9 +516,9 @@ export default function AdminApp() {
       sens: form.sens || "ALLER",
       ...(form.appareilId ? { appareilId: form.appareilId } : {}),
     }, "Service ouvert.");
-  }
+  }, [form, runAction]);
 
-  async function handleCarrierSubmit(event: FormEvent<HTMLFormElement>) {
+  const handleCarrierSubmit = useCallback(async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (editingCarrier) {
       const id = editingCarrier.id;
@@ -498,7 +534,121 @@ export default function AdminApp() {
     if (login && password) {
       requestInfo(`Transporteur créé.\nIdentifiant : ${login}`, password);
     }
-  }
+  }, [editingCarrier, form, requestConfirm, requestInfo, runAction]);
+
+  const sectionData: AdminSectionData = (data[selectedPage] as AdminSectionData | undefined) ?? emptySectionData;
+  const busRows = sectionData.bus ?? emptyRows;
+  const lineRows = sectionData.lignes ?? emptyRows;
+  const tariffRows = sectionData.tarifs ?? emptyRows;
+  const deviceRows = sectionData.appareils ?? emptyRows;
+  const serviceRows = sectionData.services ?? emptyRows;
+  const saleRows = sectionData.ventes ?? emptyRows;
+  const carrierRows = sectionData.transporteurs ?? emptyRows;
+
+  // Mémoïsé : cette valeur est fournie à AdminProvider (contexte React) et consommée par
+  // AdminFeaturePages (voir React.memo sur ce composant) — un littéral recréé à chaque rendu
+  // forcerait sinon le re-rendu de toute l'UI admin à chaque frappe, même sans changement réel.
+  const adminContextValue = useMemo(() => ({
+    page: selectedPage,
+    role: user?.role ?? "",
+    data: sectionData,
+    form,
+    setValue,
+    clearForm,
+    loading,
+    runAction,
+    setError,
+    requestConfirm,
+    requestPrompt,
+    requestInfo,
+    busRows,
+    lineRows,
+    tariffRows,
+    deviceRows,
+    serviceRows,
+    saleRows,
+    carrierRows,
+    onBusSubmit: handleBusSubmit,
+    onLineSubmit: handleLineSubmit,
+    onTariffSubmit: handleTariffSubmit,
+    onDeviceSubmit: handleDeviceSubmit,
+    onServiceSubmit: handleServiceSubmit,
+    onCarrierSubmit: handleCarrierSubmit,
+    editingBus,
+    setEditingBus,
+    editingLine,
+    setEditingLine,
+    editingDevice,
+    setEditingDevice,
+    showCreateCarrier,
+    setShowCreateCarrier,
+    showCreateBus,
+    setShowCreateBus,
+    showCreateLine,
+    setShowCreateLine,
+    showCreateDevice,
+    setShowCreateDevice,
+    showCreateService,
+    setShowCreateService,
+    showTariffForm,
+    setShowTariffForm,
+    editingCarrier,
+    setEditingCarrier,
+    stops,
+    setStops,
+    resetStops: emptyStops,
+    networkValidated,
+    validateNetwork,
+    clearNetworkValidation,
+    simBoarding,
+    setSimBoarding,
+    simDestination,
+    setSimDestination,
+    simDirection,
+    setSimDirection,
+    simFare,
+    setSimFare,
+    today,
+    salesFrom,
+    setSalesFrom,
+    salesTo,
+    setSalesTo,
+    salesPage,
+    setSalesPage,
+    salesBusId,
+    setSalesBusId,
+    salesLineId,
+    setSalesLineId,
+    salesReceiverId,
+    setSalesReceiverId,
+    salesStatus,
+    setSalesStatus,
+    auditAction,
+    setAuditAction,
+    auditEntite,
+    setAuditEntite,
+    loadSales,
+    loadJournees,
+    loadAudit,
+    loadPlateforme,
+    loadPageNumber,
+    saleDetail,
+    setSaleDetail,
+    showSaleDetail,
+    rapportDetail,
+    setRapportDetail,
+    showRapportDetail,
+  }), [
+    auditAction, auditEntite, busRows, carrierRows, clearForm, clearNetworkValidation, deviceRows,
+    editingBus, editingCarrier, editingDevice, editingLine, form, handleBusSubmit, handleCarrierSubmit,
+    handleDeviceSubmit, handleLineSubmit, handleServiceSubmit, handleTariffSubmit, lineRows, loadAudit,
+    loadJournees, loadPageNumber, loadPlateforme, loadSales, loading, networkValidated, rapportDetail,
+    requestConfirm, requestInfo, requestPrompt, runAction, saleDetail, saleRows, salesBusId, salesFrom,
+    salesLineId, salesPage, salesReceiverId, salesStatus, salesTo, sectionData, selectedPage, serviceRows,
+    setValue, showCreateBus, showCreateCarrier, showCreateDevice, showCreateLine, showCreateService,
+    showRapportDetail, showSaleDetail, showTariffForm, simBoarding, simDestination, simDirection, simFare,
+    stops, tariffRows, user, validateNetwork,
+  ]);
 
   if (!ready || !session) return <main className="loading-screen">Chargement…</main>;
 
@@ -521,14 +671,6 @@ export default function AdminApp() {
   // celui du groupe de menu contenant la page courante (ex. "Équipe", "Réseau"), comme sur la maquette.
   // Une page autonome (sans groupe, ex. le tableau de bord) n'en a pas.
   const currentGroupLabel = nav.find((entry) => entry.kind === "group" && entry.pages.some((entryPage) => entryPage.id === selectedPage))?.label ?? null;
-  const sectionData: AdminSectionData = (data[selectedPage] as AdminSectionData | undefined) ?? {};
-  const busRows = sectionData.bus ?? [];
-  const lineRows = sectionData.lignes ?? [];
-  const tariffRows = sectionData.tarifs ?? [];
-  const deviceRows = sectionData.appareils ?? [];
-  const serviceRows = sectionData.services ?? [];
-  const saleRows = sectionData.ventes ?? [];
-  const carrierRows = sectionData.transporteurs ?? [];
 
   return (
     <div className="admin-shell">
@@ -626,97 +768,7 @@ export default function AdminApp() {
             />
           )}
 
-          <AdminProvider value={{
-            page: selectedPage,
-            role: user?.role ?? "",
-            data: sectionData,
-            form,
-            setValue,
-            clearForm: () => setForm({}),
-            loading,
-            runAction,
-            setError,
-            requestConfirm,
-            requestPrompt,
-            requestInfo,
-            busRows,
-            lineRows,
-            tariffRows,
-            deviceRows,
-            serviceRows,
-            saleRows,
-            carrierRows,
-            onBusSubmit: handleBusSubmit,
-            onLineSubmit: handleLineSubmit,
-            onTariffSubmit: handleTariffSubmit,
-            onDeviceSubmit: handleDeviceSubmit,
-            onServiceSubmit: handleServiceSubmit,
-            onCarrierSubmit: handleCarrierSubmit,
-            editingBus,
-            setEditingBus,
-            editingLine,
-            setEditingLine,
-            editingDevice,
-            setEditingDevice,
-            showCreateCarrier,
-            setShowCreateCarrier,
-            showCreateBus,
-            setShowCreateBus,
-            showCreateLine,
-            setShowCreateLine,
-            showCreateDevice,
-            setShowCreateDevice,
-            showCreateService,
-            setShowCreateService,
-            showTariffForm,
-            setShowTariffForm,
-            editingCarrier,
-            setEditingCarrier,
-            stops,
-            setStops,
-            resetStops: emptyStops,
-            networkValidated,
-            validateNetwork,
-            clearNetworkValidation: () => setValidatedNetworkSnapshot(null),
-            simBoarding,
-            setSimBoarding,
-            simDestination,
-            setSimDestination,
-            simDirection,
-            setSimDirection,
-            simFare,
-            setSimFare,
-            today,
-            salesFrom,
-            setSalesFrom,
-            salesTo,
-            setSalesTo,
-            salesPage,
-            setSalesPage,
-            salesBusId,
-            setSalesBusId,
-            salesLineId,
-            setSalesLineId,
-            salesReceiverId,
-            setSalesReceiverId,
-            salesStatus,
-            setSalesStatus,
-            loadSales: (pageNumber, overrideFrom, overrideTo) => { void loadPage("ventes", overrideFrom ?? salesFrom, overrideTo ?? salesTo, pageNumber); },
-            loadJournees: (pageNumber) => { void loadPage("journees", salesFrom, salesTo, pageNumber); },
-            // Partagé par les deux pages de l'espace plateforme ("plateforme" et "transporteurs", voir
-            // shared/admin-utils.js) : recharge toujours la page actuellement affichée, pas une page figée.
-            loadPlateforme: (overrideFrom, overrideTo) => { void loadPage(selectedPage, overrideFrom ?? salesFrom, overrideTo ?? salesTo); },
-            // Pagination générique pour les listes principales qui n'ont pas de filtres propres
-            // (bus, lignes, utilisateurs, appareils) : recharge la page actuellement affichée avec le
-            // numéro de page demandé.
-            loadPageNumber: (pageNumber) => { void loadPage(selectedPage, salesFrom, salesTo, pageNumber); },
-            saleDetail,
-            setSaleDetail,
-            showSaleDetail: (id) => { void showSaleDetail(id); },
-            rapportDetail,
-            setRapportDetail,
-            showRapportDetail: (id) => { void showRapportDetail(id); },
-          }}>
+          <AdminProvider value={adminContextValue}>
             <AdminFeaturePages />
           </AdminProvider>
           <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />

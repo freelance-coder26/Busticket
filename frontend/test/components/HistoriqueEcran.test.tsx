@@ -148,3 +148,24 @@ test("le bouton Réimprimer est désactivé si l'imprimante est occupée ou non 
     cleanup();
   }
 });
+
+test("au-delà de 20 ventes, seul un premier lot est affiché, agrandi par le bouton « Afficher ... de plus »", () => {
+  try {
+    const sales = Array.from({ length: 45 }, (_unused, index) => vente({ numeroTicket: `AB-1234-GN-20261205-${String(index + 1).padStart(4, "0")}` }));
+    render(<HistoriqueEcran currentSales={sales} hasConfig={true} printerBusy={false} printerConnected={true} onRetrySale={() => {}} onReprintSale={() => {}} />);
+    assert.equal(screen.getAllByText(/AB-1234-GN-20261205-/).length, 20);
+    assert.ok(screen.getByText("AB-1234-GN-20261205-0020"));
+    assert.equal(screen.queryByText("AB-1234-GN-20261205-0021"), null);
+
+    fireEvent.click(screen.getByText(/Afficher 20 ventes de plus/));
+    assert.equal(screen.getAllByText(/AB-1234-GN-20261205-/).length, 40);
+    assert.ok(screen.getByText("AB-1234-GN-20261205-0040"));
+    assert.equal(screen.queryByText("AB-1234-GN-20261205-0041"), null);
+
+    fireEvent.click(screen.getByText(/Afficher 5 ventes de plus/));
+    assert.equal(screen.getAllByText(/AB-1234-GN-20261205-/).length, 45);
+    assert.equal(screen.queryByText(/Afficher .* ventes de plus/), null);
+  } finally {
+    cleanup();
+  }
+});

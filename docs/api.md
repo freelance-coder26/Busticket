@@ -76,3 +76,5 @@ La synchronisation accepte `{ "ventes": [...] }` (au plus 100 éléments) et ré
 ## Audit
 
 `GET /journal-audit?page=1&limit=50` est réservé au transporteur et renvoie ses événements les plus récents, paginés (limite maximale : 100). Le journal couvre les créations/modifications/suppressions métier prises en charge, les fins de service, les annulations et les changements de transporteur. Les modifications sont consignées dans la même transaction que l'opération métier; aucun mot de passe n'est enregistré dans les instantanés.
+
+Filtres optionnels, combinables : `du`/`au` (période, AAAA-MM-JJ, bornes incluses), `action` et `entite` (égalité exacte, ex. `action=VENTE_ANNULEE`). `GET /journal-audit/export?format=csv|excel` applique les mêmes filtres sans pagination et renvoie l'historique complet correspondant, avec la colonne Auteur renseignée.

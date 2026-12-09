@@ -86,8 +86,13 @@ function baseProps(overrides: Partial<AdminFeaturePagesProps> = {}): AdminFeatur
     setSalesReceiverId: track("setSalesReceiverId"),
     salesStatus: "",
     setSalesStatus: track("setSalesStatus"),
+    auditAction: "",
+    setAuditAction: track("setAuditAction"),
+    auditEntite: "",
+    setAuditEntite: track("setAuditEntite"),
     loadSales: track("loadSales") as AdminFeaturePagesProps["loadSales"],
     loadJournees: track("loadJournees") as AdminFeaturePagesProps["loadJournees"],
+    loadAudit: track("loadAudit") as AdminFeaturePagesProps["loadAudit"],
     loadPageNumber: track("loadPageNumber") as AdminFeaturePagesProps["loadPageNumber"],
     loadPlateforme: track("loadPlateforme") as AdminFeaturePagesProps["loadPlateforme"],
     saleDetail: null,
@@ -256,13 +261,35 @@ test("page journées : affiche les rapports clôturés et leur écart", () => {
 test("page audit : affiche les événements, vide sinon", () => {
   try {
     renderPage({ page: "audit", data: { evenements: [] } });
-    assert.ok(screen.getByText("Aucun événement enregistré."));
+    assert.ok(screen.getByText("Aucun événement pour ce filtre."));
     cleanup();
 
     const evenement = { id: "e1", createdAt: "2026-12-05T10:00:00.000Z", acteur: { nom: "Mamadou" }, action: "BUS_MODIFIE", entite: "Bus", avant: { nom: "Ancien" }, apres: { nom: "Nouveau" } };
     renderPage({ page: "audit", data: { evenements: [evenement] } });
     assert.ok(screen.getByText("BUS_MODIFIE"));
     assert.ok(screen.getByText("Mamadou"));
+  } finally {
+    cleanup();
+  }
+});
+
+test("page audit : le filtre action/entité appelle loadAudit, et les boutons d'export sont présents", () => {
+  try {
+    const appels: Record<string, unknown[][]> = {};
+    const track = (name: string) => (...args: unknown[]) => { (appels[name] ??= []).push(args); };
+    renderPage({
+      page: "audit",
+      data: { evenements: [], total: 0 },
+      auditAction: "VENTE_ANNULEE",
+      auditEntite: "Vente",
+      loadAudit: track("loadAudit") as AdminFeaturePagesProps["loadAudit"],
+    });
+    fireEvent.click(screen.getByText("Appliquer les filtres"));
+    assert.ok(appels.loadAudit);
+    assert.ok(screen.getByText("Exporter CSV"));
+    assert.ok(screen.getByText("Exporter Excel"));
+    assert.equal((screen.getByLabelText("Action") as HTMLInputElement).value, "VENTE_ANNULEE");
+    assert.equal((screen.getByLabelText("Entité") as HTMLInputElement).value, "Vente");
   } finally {
     cleanup();
   }

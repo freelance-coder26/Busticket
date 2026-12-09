@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { memo, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { formatDate, formatGnf, simulateFare, translateApiError, validateCancellationReason } from "../../../shared/admin-utils.js";
 import { BusIcon, Button, ClockIcon, DatePresets, Empty, Field, FormDialog, PageHeading, Pagination, Panel, PanelTitle, SelectField, Status, SwapIcon, Table, TicketIcon, WalletIcon, useDialogFocusTrap } from "./admin-ui";
 import { useAdminContext } from "./admin-context";
+import { downloadAuditExport } from "./admin.api";
 import { StatCard } from "./dashboard/Dashboard";
 import type { Account, AuditEvent, Bus, Carrier, Data, Device, Line, PlatformStats, RapportJournalierDetail, RapportJournalierResume, Sale, SaleDetail, Service, Stop, Tariff } from "./types";
 
@@ -82,8 +83,13 @@ type Props = {
   setSalesReceiverId: (value: string) => void;
   salesStatus: string;
   setSalesStatus: (value: string) => void;
+  auditAction: string;
+  setAuditAction: (value: string) => void;
+  auditEntite: string;
+  setAuditEntite: (value: string) => void;
   loadSales: (pageNumber: number, from?: string, to?: string) => void;
   loadJournees: (pageNumber: number) => void;
+  loadAudit: (pageNumber: number) => void;
   loadPageNumber: (pageNumber: number) => void;
   loadPlateforme: (from?: string, to?: string) => void;
   saleDetail: SaleDetail | null;
@@ -204,7 +210,7 @@ function RapportDetailDialog({ rapport, onClose }: { rapport: RapportJournalierD
   );
 }
 
-export default function AdminFeaturePages() {
+function AdminFeaturePages() {
   const {
     page, role, data, form, setValue, clearForm, loading, runAction, setError, requestConfirm, requestPrompt, requestInfo,
     busRows, lineRows, tariffRows, deviceRows, serviceRows, saleRows, carrierRows,
@@ -218,7 +224,8 @@ export default function AdminFeaturePages() {
     simBoarding, setSimBoarding, simDestination, setSimDestination, simDirection, setSimDirection, simFare, setSimFare,
     today, salesFrom, setSalesFrom, salesTo, setSalesTo, salesPage, setSalesPage,
     salesBusId, setSalesBusId, salesLineId, setSalesLineId, salesReceiverId, setSalesReceiverId, salesStatus, setSalesStatus,
-    loadSales, loadJournees, loadPageNumber, loadPlateforme, saleDetail, setSaleDetail, showSaleDetail,
+    auditAction, setAuditAction, auditEntite, setAuditEntite,
+    loadSales, loadJournees, loadAudit, loadPageNumber, loadPlateforme, saleDetail, setSaleDetail, showSaleDetail,
     rapportDetail, setRapportDetail, showRapportDetail,
   } = useAdminContext();
 
@@ -227,6 +234,7 @@ export default function AdminFeaturePages() {
   const [deviceSearch, setDeviceSearch] = useState("");
   const [serviceSearch, setServiceSearch] = useState("");
   const [carrierSearch, setCarrierSearch] = useState("");
+  const [auditExportFormat, setAuditExportFormat] = useState<"csv" | "excel" | null>(null);
 
   const filteredBusRows = filterBySearch(busRows, busSearch, (bus) => `${bus.code} ${bus.nom}`);
   const filteredLineRows = filterBySearch(lineRows, lineSearch, (line) => `${line.nom} ${line.reperes.map((stop) => stop.nom).join(" ")}`);
@@ -509,9 +517,35 @@ export default function AdminFeaturePages() {
 
   if (page === "audit") {
     const events = (data.evenements ?? []) as AuditEvent[];
+    async function exportAudit(format: "csv" | "excel") {
+      setAuditExportFormat(format);
+      try {
+        await downloadAuditExport(salesFrom, salesTo, auditAction, auditEntite, format);
+      } catch (exportError) {
+        setError(exportError instanceof Error ? exportError.message : "L’export a échoué.");
+      } finally {
+        setAuditExportFormat(null);
+      }
+    }
     return <><PageHeading eyebrow="CONTRÔLE" title="Journal d’audit" description="Historique en lecture seule des changements et actions sensibles." />
-      <Panel><PanelTitle title="Événements récents" count={events.length} />
-        {!events.length ? <Empty>Aucun événement enregistré.</Empty> : <Table><thead><tr><th>DATE</th><th>AUTEUR</th><th>ACTION</th><th>ENTITÉ</th><th>CHAMPS MODIFIÉS</th></tr></thead><tbody>{events.map((event) => <tr key={event.id}><td>{formatDate(event.createdAt)}</td><td>{event.acteur?.nom ?? "—"}</td><td><span className="code-pill">{event.action}</span></td><td>{event.entite}</td><td className="audit-values"><AuditDiff avant={event.avant} apres={event.apres} /></td></tr>)}</tbody></Table>}
+      <Panel className="filter-panel">
+        <Field label="Du" type="date" value={salesFrom} onChange={(event) => setSalesFrom(event.target.value)} />
+        <Field label="Au" type="date" value={salesTo} onChange={(event) => setSalesTo(event.target.value)} />
+        <DatePresets onSelect={(newFrom, newTo) => { setSalesFrom(newFrom); setSalesTo(newTo); setSalesPage(1); loadAudit(1); }} />
+        <Field label="Action" placeholder="ex. VENTE_ANNULEE" value={auditAction} onChange={(event) => setAuditAction(event.target.value)} />
+        <Field label="Entité" placeholder="ex. Vente" value={auditEntite} onChange={(event) => setAuditEntite(event.target.value)} />
+        <Button variant="quiet" onClick={() => { setSalesPage(1); loadAudit(1); }} disabled={loading}>Appliquer les filtres</Button>
+        <span className="filter-count">{String(data.total ?? 0)} résultat(s)</span>
+        <Button variant="quiet" onClick={() => void exportAudit("csv")} disabled={loading || auditExportFormat !== null}>
+          {auditExportFormat === "csv" ? "Export CSV…" : "Exporter CSV"}
+        </Button>
+        <Button variant="quiet" onClick={() => void exportAudit("excel")} disabled={loading || auditExportFormat !== null}>
+          {auditExportFormat === "excel" ? "Export Excel…" : "Exporter Excel"}
+        </Button>
+      </Panel>
+      <Panel><PanelTitle title="Événements" count={events.length} />
+        {!events.length ? <Empty>Aucun événement pour ce filtre.</Empty> : <Table><thead><tr><th>DATE</th><th>AUTEUR</th><th>ACTION</th><th>ENTITÉ</th><th>CHAMPS MODIFIÉS</th></tr></thead><tbody>{events.map((event) => <tr key={event.id}><td>{formatDate(event.createdAt)}</td><td>{event.acteur?.nom ?? "—"}</td><td><span className="code-pill">{event.action}</span></td><td>{event.entite}</td><td className="audit-values"><AuditDiff avant={event.avant} apres={event.apres} /></td></tr>)}</tbody></Table>}
+        <Pagination page={salesPage} total={Number(data.total ?? 0)} pageSize={50} loading={loading} onChange={(next) => { setSalesPage(next); loadAudit(next); }} />
       </Panel>
     </>;
   }
@@ -605,3 +639,8 @@ export default function AdminFeaturePages() {
 
   return null;
 }
+
+// Ne consomme que useAdminContext() (aucune prop) : sans memo(), React re-rendrait quand même ce
+// composant à chaque rendu d'AdminApp, puisque <AdminFeaturePages /> est écrit en ligne par son parent
+// — la mémoïsation de la valeur du contexte (voir AdminApp.tsx) ne suffirait pas seule.
+export default memo(AdminFeaturePages);
