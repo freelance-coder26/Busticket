@@ -76,6 +76,8 @@ npm run db:backup
 
 Protéger et transférer le fichier produit (`backend/backups/busticket-AAAAMMJJ-HHMMSS.dump`) vers un stockage chiffré distinct, puis considérer la tâche réussie seulement une fois ce transfert fait. Ne pas inclure `.env` dans l'archive.
 
+Après chaque sauvegarde réussie, `backup.ps1` purge automatiquement les `.dump` locaux plus anciens que `-RetentionDays` (30 par défaut) dans `-OutDir` — ce dossier n'étant qu'un espace de travail local, pas le stockage chiffré distant où les fichiers doivent déjà avoir été transférés. Ajuster `-RetentionDays` (ou le mettre à `0` pour désactiver la purge) selon la fréquence réelle du transfert manuel vers le stockage distant.
+
 ### Planification automatique (ne plus dépendre d'une exécution manuelle)
 
 Sur le serveur de production (Windows), exécuter une seule fois, en administrateur, après avoir défini `DATABASE_URL` comme variable d'environnement **système** (pas seulement de session, pour que la tâche planifiée y ait accès) :
@@ -86,7 +88,7 @@ cd backend
 ./scripts/schedule-backup.ps1 -At "03:00"
 ```
 
-Cela enregistre une tâche planifiée Windows (`Busticket-Backup-PostgreSQL`) qui exécute `backup.ps1` chaque jour via `scripts/run-backup-and-log.ps1`, un wrapper qui journalise horodatage, sortie et code de sortie dans `backend/backups/backup-tache-planifiee.log` — à vérifier régulièrement, puisqu'aucune alerte automatique n'est envoyée en cas d'échec (pg_dump absent, base injoignable, disque plein…) sans outil d'observabilité branché par ailleurs.
+Cela enregistre une tâche planifiée Windows (`Busticket-Backup-PostgreSQL`) qui exécute `backup.ps1` chaque jour via `scripts/run-backup-and-log.ps1`, un wrapper qui journalise horodatage, sortie et code de sortie dans `backend/backups/backup-tache-planifiee.log` — à vérifier régulièrement, puisqu'aucune alerte automatique n'est envoyée en cas d'échec (pg_dump absent, base injoignable, disque plein…) sans outil d'observabilité branché par ailleurs. Ce fichier de journal est lui-même tronqué automatiquement (ne garde que les dernières lignes) dès qu'il dépasse `-MaxLogSizeMo` (5 Mo par défaut), pour ne pas grossir indéfiniment.
 
 Sur un serveur Linux, l'équivalent est une entrée cron appelant le même wrapper via PowerShell (`pwsh`) si disponible, ou un script shell reproduisant la même logique de journalisation ; les scripts fournis ici ne couvrent que Windows, cohérent avec `backup.ps1`/`restore-test.ps1` déjà écrits en PowerShell.
 

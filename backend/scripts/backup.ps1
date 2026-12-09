@@ -15,12 +15,19 @@
   déjà exclu de git (voir .gitignore) : ce dossier est un espace de travail local, pas le stockage
   chiffré hors serveur vers lequel le fichier doit ensuite être transféré (voir la documentation).
 
+.PARAMETER RetentionDays
+  Après une sauvegarde réussie, supprime les .dump locaux (dans -OutDir) plus anciens que ce nombre
+  de jours : sans purge, ce dossier grossit indéfiniment puisqu'il n'est qu'un espace de travail local
+  censé déjà avoir été transféré vers un stockage chiffré distinct (voir la documentation). 0 désactive
+  la purge. Par défaut 30 jours, pour laisser largement le temps au transfert manuel de se faire.
+
 .EXAMPLE
   $env:DATABASE_URL = "postgresql://user:password@localhost:5432/busticket"
   ./scripts/backup.ps1
 #>
 param(
-  [string]$OutDir = (Join-Path $PSScriptRoot "..\backups")
+  [string]$OutDir = (Join-Path $PSScriptRoot "..\backups"),
+  [int]$RetentionDays = 30
 )
 
 $ErrorActionPreference = "Stop"
@@ -64,4 +71,14 @@ if ($size -le 0) {
 
 Write-Host "Sauvegarde réussie : $outFile ($([math]::Round($size / 1MB, 2)) Mo)."
 Write-Host "Rappel : transférer ce fichier vers un stockage chiffré distinct avant de le considérer en sécurité (voir docs/deploiement-et-sauvegardes.md). Ne jamais inclure .env dans la même archive."
+
+if ($RetentionDays -gt 0) {
+  $seuil = (Get-Date).AddDays(-$RetentionDays)
+  $anciens = Get-ChildItem -Path $OutDir -Filter "busticket-*.dump" | Where-Object { $_.LastWriteTime -lt $seuil }
+  foreach ($fichier in $anciens) {
+    Write-Host "Purge de la sauvegarde locale expirée : $($fichier.Name) (plus ancienne que $RetentionDays jours)."
+    Remove-Item -Path $fichier.FullName -Force
+  }
+}
+
 exit 0

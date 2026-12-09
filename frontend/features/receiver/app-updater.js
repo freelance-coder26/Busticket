@@ -7,6 +7,18 @@ import { apiRequest, API_BASE } from "../../services/api.js";
 
 const PLATEFORME = "android";
 
+// Le checksum ne protège de rien si l'URL de téléchargement peut être interceptée/réécrite en même
+// temps que la réponse qui le transporte (attaque MITM) : on refuse donc tout téléchargement de
+// bundle hors HTTPS, sauf en développement local (localhost/127.0.0.1, jamais exposé à un réseau tiers).
+function urlDeTelechargementSure(url) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === "https:" || hostname === "localhost" || hostname === "127.0.0.1";
+  } catch {
+    return false;
+  }
+}
+
 // À appeler le plus tôt possible au démarrage, avant tout appel réseau (voir notifyAppReady dans
 // @capgo/capacitor-updater) : sans cet appel dans le délai configuré, le plugin croit que le bundle
 // actuel a échoué à démarrer et revient automatiquement au précédent.
@@ -27,9 +39,14 @@ export async function verifierMiseAJour() {
     const courant = await CapacitorUpdater.current();
     const disponible = await apiRequest(`/app-updates/${PLATEFORME}/latest`);
     if (disponible.version === courant.bundle.version) return;
+    const url = `${API_BASE}${disponible.bundleUrl}`;
+    if (!urlDeTelechargementSure(url)) {
+      console.error(`Mise à jour OTA refusée : URL de téléchargement non chiffrée (${url}).`);
+      return;
+    }
     const bundle = await CapacitorUpdater.download({
       version: disponible.version,
-      url: `${API_BASE}${disponible.bundleUrl}`,
+      url,
       checksum: disponible.checksum,
     });
     await CapacitorUpdater.next({ id: bundle.id });

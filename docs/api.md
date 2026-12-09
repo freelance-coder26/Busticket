@@ -37,10 +37,22 @@ Le compte principal d'un transporteur (`POST /transporteurs`) et tout compte cr�
 | `GET`, `POST`, `PATCH` | `/appareils`, `/appareils/:id` | Transporteur |
 | `GET`, `POST`, `PATCH` | `/services`, `/services/:id` | Transporteur, gestionnaire; receveur pour ses services |
 | `GET` | `/config-service?serviceId=<uuid>` | Utilisateur autorisé du transporteur |
+| `GET`, `POST`, `PATCH` | `/chauffeurs`, `/chauffeurs/:id` | Transporteur, gestionnaire |
+| `POST`, `DELETE` | `/chauffeurs/:id/attribution` | Transporteur, gestionnaire |
 
 Les champs principaux sont `code`, `nom`, `versementAttenduGnf` pour un bus; `nom` et `reperes` ordonnés (`nom`, `position`) pour une ligne; `montantGnf`, `dateEffet` pour un tarif; et `busId`, `ligneId`, `receveurId`, `sens` (`ALLER` ou `RETOUR`) pour ouvrir un service. Les suppressions de bus ou lignes référencés sont refusées. Les services se terminent avec `PATCH /services/:id` et le corps `{ "statut": "TERMINE" }`.
 
+Un chauffeur n'a pas de compte : son `matricule` (`CH-0001`…) est généré par le serveur, jamais saisi, et son `statut` (`EN_POSTE`, `SANS_BUS`, `INACTIF`) est calculé à partir de `actif` et de l'attribution en cours, jamais stocké. Désactiver un chauffeur (`PATCH` avec `{ "actif": false }`) clôture automatiquement son attribution en cours. `POST /chauffeurs/:id/attribution` (corps : `busId`, `dateDebut` optionnelle) attribue ou remplace son bus ; en cas de conflit (bus déjà conduit ou chauffeur déjà affecté ailleurs), répond `409` avec le détail à confirmer, à rappeler avec `confirmerRemplacement: true` pour l'exécuter. `DELETE /chauffeurs/:id/attribution` retire l'affectation en cours sans la remplacer.
+
 Les ressources sont toujours filtrées par le `transporteurId` du jeton. Un identifiant de transporteur fourni par un client ne peut pas changer le tenant courant. Les receveurs ne consultent que leurs services et leurs ventes.
+
+## Tableau de bord
+
+| Méthode | Route | Rôles |
+|---|---|---|
+| `GET` | `/dashboard?periode=7` | Transporteur, contrôleur |
+
+`periode` vaut `7`, `30` ou `90` jours (`7` par défaut, `400 PERIODE_INVALIDE` sinon) et ne couvre que la courbe `evolutionRecettes` ; les autres chiffres (bus actifs, receveurs en service, top 3 bus, répartition par ligne, activité récente) portent toujours sur la seule journée Africa/Conakry en cours. Un seul appel renvoie tout ce qu'affiche l'écran : KPIs du jour (avec variation vs hier à la même heure), courbe de recettes, top bus, répartition des recettes par ligne (pourcentages arrondis pour totaliser exactement 100), et jusqu'à 10 événements d'activité récente (ouvertures/clôtures de trajet avec écart, connexions receveur). Reste distinct de `GET /rapports`, toujours servi sans changement.
 
 ## Clôture de trajet et de journée
 
@@ -80,3 +92,14 @@ La synchronisation accepte `{ "ventes": [...] }` (au plus 100 éléments) et ré
 `GET /journal-audit?page=1&limit=50` est réservé au transporteur et renvoie ses événements les plus récents, paginés (limite maximale : 100). Le journal couvre les créations/modifications/suppressions métier prises en charge, les fins de service, les annulations et les changements de transporteur. Les modifications sont consignées dans la même transaction que l'opération métier; aucun mot de passe n'est enregistré dans les instantanés.
 
 Filtres optionnels, combinables : `du`/`au` (période, AAAA-MM-JJ, bornes incluses), `action` et `entite` (égalité exacte, ex. `action=VENTE_ANNULEE`). `GET /journal-audit/export?format=csv|excel` applique les mêmes filtres sans pagination et renvoie l'historique complet correspondant, avec la colonne Auteur renseignée.
+
+## Mise à jour de l'application receveur (OTA)
+
+| Méthode | Route | Accès |
+|---|---|---|
+| `GET` | `/app-updates/:plateforme/latest` | Public |
+| `GET` | `/app-updates/:plateforme/bundle/:version` | Public |
+
+Routes publiques, consommées uniquement par le plugin natif Capacitor Updater embarqué dans l'APK receveur (mode « No Cloud » auto-hébergé) : aucun jeton, pour permettre une vérification avant même toute connexion. `plateforme` vaut `android` aujourd'hui (seule plateforme packagée). `GET .../latest` renvoie `{ version, checksum, bundleUrl }` (`bundleUrl` est un chemin relatif, à résoudre en URL absolue côté client avant de le donner au plugin) ou `404 MISE_A_JOUR_INTROUVABLE` si aucune version n'a encore été publiée pour cette plateforme. `GET .../bundle/:version` renvoie le zip du bundle correspondant (`application/zip`) ou `404 VERSION_INTROUVABLE`.
+
+Le `checksum` ne protège que si cette API est servie en HTTPS en production (voir l'avertissement en tête de ce document) : une URL de téléchargement interceptée en MITM permettrait de falsifier le JSON de version et le bundle ensemble. Le client receveur refuse lui-même tout téléchargement sur une URL non chiffrée hors `localhost`/`127.0.0.1`. Aucun endpoint d'upload authentifié n'existe : la publication d'une nouvelle version passe uniquement par un accès direct à la base (`backend/scripts/publish-app-update.js`), voir `docs/deploiement-et-sauvegardes.md`.
