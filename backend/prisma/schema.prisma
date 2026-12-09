@@ -414,6 +414,10 @@ model JetonRefresh {
   // silencieusement persistant au premier renouvellement automatique.
   remember       Boolean       @default(true)
   createdAt      DateTime      @default(now())
+  // Capturés à la création (login ou rotation) pour la liste « sessions actives » en libre-service
+  // (GET /auth/sessions) : aucune valeur de confiance pour une décision d'accès, uniquement informatif.
+  agentUtilisateur String?     @db.VarChar(255)
+  adresseIp        String?     @db.VarChar(64)
   transporteur   Transporteur? @relation(fields: [transporteurId], references: [id], onDelete: Cascade)
   utilisateur    Utilisateur   @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
 

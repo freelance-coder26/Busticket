@@ -17,6 +17,8 @@ Chaque réponse d'erreur porte un champ `requestId` (répété dans l'en-tête `
 | `POST` | `/auth/refresh` | Public | Aucun corps : le jeton de renouvellement voyage dans un cookie `HttpOnly` posé à la connexion et fait tourner le jeton à usage unique. |
 | `POST` | `/auth/logout` | Authentifié | Aucun corps : révoque le jeton de renouvellement lu dans le même cookie et le vide. |
 | `GET` | `/auth/me` | Authentifié | Renvoie l'identité, le rôle et le transporteur du jeton. |
+| `GET` | `/auth/sessions` | Authentifié | Connexions actives de l'utilisateur courant (une par appareil/navigateur) : `agentUtilisateur`, `adresseIp`, `createdAt`, `expireAt`, `remember`, `estSessionActuelle`. Informations indicatives, jamais utilisées pour une décision d'accès. |
+| `DELETE` | `/auth/sessions/:id` | Authentifié | Révoque une session précise appartenant à l'utilisateur courant (« déconnecter cet appareil ») ; `404` si l'identifiant n'existe pas ou appartient à un autre utilisateur. Révoquer la session qui correspond au cookie de l'appel en cours le déconnecte aussi. |
 | `POST` | `/auth/changer-mot-de-passe` | Authentifié | Corps : `motDePasseActuel`, `nouveauMotDePasse` (8 caractères minimum, différent de l'actuel). Seul moyen pour un compte de lever lui-même `doitChangerMotDePasse`. |
 
 Les corps JSON sont validés côté serveur et les objets d'entrée rejettent les champs inattendus. Les identifiants sont des UUID. Les erreurs utilisent un statut HTTP et un objet `{ "erreur": "...", "code": "..." }`. Un jeton d'accès expire après 15 minutes par défaut (renvoyé dans la réponse JSON, à garder en mémoire côté client) ; le jeton de renouvellement est rotatif, expire après 30 jours par défaut et n'est jamais exposé en JavaScript.

@@ -110,6 +110,16 @@ Chaque requête HTTP est journalisée en JSON structuré sur la sortie standard 
 
 Ce journal ne remplace pas un outil d'alerting : il faut le consulter (ou le brancher à un outil existant côté infrastructure) pour détecter un pic d'erreurs 5xx ou de latence. Il est volontairement minimal — l'ajout d'un service d'observabilité tiers (métriques, traces, alertes) reste un choix à part, à faire si le volume de trafic le justifie.
 
+## Rotation de JWT_ACCESS_SECRET
+
+`JWT_ACCESS_SECRET` signe tous les jetons d'accès ; `JWT_ACCESS_SECRET_PREVIOUS` (facultatif, voir `.env.example`) permet de la faire tourner sans déconnecter tout le monde au redémarrage. Seule `JWT_ACCESS_SECRET` sert à signer les nouveaux jetons ; les deux sont acceptées en vérification tant que `JWT_ACCESS_SECRET_PREVIOUS` est définie.
+
+1. Déplacer la valeur actuelle de `JWT_ACCESS_SECRET` vers `JWT_ACCESS_SECRET_PREVIOUS`, puis générer une nouvelle valeur aléatoire (au moins 32 caractères) pour `JWT_ACCESS_SECRET`. Redéployer : les jetons déjà émis restent valides, les nouveaux sont signés avec la nouvelle clé.
+2. Attendre au moins `OFFLINE_SESSION_MAX_DAYS` jours (14 par défaut) + la durée de `ACCESS_TOKEN_TTL` (15 minutes par défaut), pour laisser le temps à tout jeton émis sous l'ancienne clé — y compris celui d'un appareil receveur resté hors ligne — d'expirer naturellement.
+3. Retirer `JWT_ACCESS_SECRET_PREVIOUS` et redéployer. L'ancienne clé n'est alors plus acceptée nulle part.
+
+À faire immédiatement (hors de cette procédure planifiée) si `JWT_ACCESS_SECRET` a fuité : générer une nouvelle valeur et redéployer sans jamais la mettre dans `JWT_ACCESS_SECRET_PREVIOUS` — tous les jetons d'accès en circulation doivent être invalidés tout de suite, au prix de déconnecter tout le monde (y compris les receveurs hors ligne, qui devront se reconnecter avant de pouvoir resynchroniser).
+
 ## Retrait d'un transporteur
 
 Un transporteur ne peut jamais être supprimé une fois qu'il a de la donnée (ventes, services, etc.) : chaque table métier référence `Transporteur` avec `onDelete: Restrict`, précisément pour protéger l'historique financier d'une suppression en cascade. Pour retirer un transporteur qui cesse son activité :
@@ -120,7 +130,7 @@ Un transporteur ne peut jamais être supprimé une fois qu'il a de la donnée (v
 
 ## Contrôles de sécurité avant mise en production
 
-- HTTPS obligatoire; secrets injectés à l'exécution et rotation de `JWT_ACCESS_SECRET` organisée.
+- HTTPS obligatoire; secrets injectés à l'exécution et rotation de `JWT_ACCESS_SECRET` organisée (voir « Rotation de JWT_ACCESS_SECRET » ci-dessus).
 - `WEB_ORIGIN` restreint aux origines de confiance; `DATABASE_URL` accessible uniquement depuis le backend.
 - Limitation des connexions : 10 tentatives par fenêtre de 15 minutes et par IP. Compléter par les protections du proxy/pare-feu en production.
 - Vérifier les rôles, l'isolation tenant et les validations serveur avec les tests; ne pas considérer le filtrage de menus frontend comme une permission.

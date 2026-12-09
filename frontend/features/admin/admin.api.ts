@@ -14,6 +14,7 @@ import type {
   Sale,
   SaleDetail,
   Service,
+  SessionActive,
 } from "./types";
 
 type RequestMethod = "POST" | "PATCH" | "DELETE";
@@ -23,6 +24,15 @@ type RequestMethod = "POST" | "PATCH" | "DELETE";
 
 export function logout(): Promise<unknown> {
   return apiRequest("/auth/logout", { method: "POST" });
+}
+
+export async function listSessions(): Promise<SessionActive[]> {
+  const result = await apiRequest<{ sessions: SessionActive[] }>("/auth/sessions");
+  return result.sessions;
+}
+
+export function revokeSession(id: string): Promise<unknown> {
+  return apiRequest(`/auth/sessions/${id}`, { method: "DELETE" });
 }
 
 export function runAdminAction(path: string, method: RequestMethod, body?: unknown): Promise<unknown> {

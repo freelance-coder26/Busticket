@@ -82,6 +82,23 @@ export const openApiDocument = {
     "/auth/me": {
       get: { summary: "Profil de l'utilisateur authentifié", responses: { 200: { description: "Utilisateur courant" } } },
     },
+    "/auth/sessions": {
+      get: {
+        summary: "Connexions actives de l'utilisateur authentifié (une par appareil/navigateur, infos indicatives)",
+        responses: { 200: { description: "Liste des sessions actives" } },
+      },
+    },
+    "/auth/sessions/{id}": {
+      delete: {
+        summary: "Révoque une session précise de l'utilisateur authentifié (« déconnecter cet appareil »)",
+        parameters: [idParam("id", "Identifiant de la session (JetonRefresh)")],
+        responses: {
+          204: { description: "Session révoquée" },
+          403: errorResponse("Origine non autorisée"),
+          404: errorResponse("Session introuvable ou n'appartenant pas à l'utilisateur"),
+        },
+      },
+    },
     "/auth/changer-mot-de-passe": {
       post: {
         summary: "Change le mot de passe de l'utilisateur authentifié (seule route qui lève doitChangerMotDePasse)",

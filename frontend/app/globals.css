@@ -290,6 +290,10 @@ td strong { color: var(--ink); font-weight: 700; }
 .detail-grid span { display: block; margin-bottom: 5px; color: var(--quiet); font-size: 11px; }
 .detail-grid strong { display: block; overflow-wrap: anywhere; color: var(--ink); font-size: 11px; }
 .detail-wide { grid-column: 1 / -1; }
+/* Liste des connexions actives (SessionsDialog, features/admin/SessionsDialog.tsx). */
+.sessions-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.sessions-list-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid #edf1ef; }
+.sessions-list-item strong { font-size: 12px; }
 
 .navbar { display: flex; align-items: center; padding: 16px clamp(22px, 4vw, 58px); background: #fff; border-bottom: 1px solid var(--line); }
 .navbar-logo { height: 32px; width: auto; display: block; }

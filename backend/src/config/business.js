@@ -29,11 +29,29 @@ function configuredSecret(name, minimumLength) {
   return value;
 }
 
+// Facultatif : permet de faire tourner JWT_ACCESS_SECRET sans invalider en une seconde tous les jetons
+// déjà émis (voir JWT_ACCESS_SECRETS_VERIFY plus bas et la procédure dans deploiement-et-sauvegardes.md).
+function configuredOptionalSecret(name, minimumLength) {
+  const value = process.env[name];
+  if (!value) return undefined;
+  if (value.length < minimumLength) {
+    throw new Error(`${name} doit être défini avec au moins ${minimumLength} caractères.`);
+  }
+  return value;
+}
+
 // Validé une seule fois ici (plutôt que redondamment dans server.js, authenticate.js et auth-tokens.js) :
 // toujours vrai au moment où ce module est évalué, car chaque point d'entrée (server.js au démarrage,
 // chaque test via `await import("../src/app.js")`) charge dotenv et pose JWT_ACCESS_SECRET avant d'importer
 // ce module, directement ou via app.js.
 export const JWT_ACCESS_SECRET = configuredSecret("JWT_ACCESS_SECRET", 32);
+// Ancienne valeur de JWT_ACCESS_SECRET, le temps d'une rotation : seul JWT_ACCESS_SECRET sert à signer
+// (voir auth-tokens.js), mais un jeton déjà émis sous l'ancienne clé reste vérifiable jusqu'à son
+// expiration naturelle — jusqu'à OFFLINE_SESSION_MAX_DAYS pour un appareil receveur resté hors ligne.
+const JWT_ACCESS_SECRET_PREVIOUS = configuredOptionalSecret("JWT_ACCESS_SECRET_PREVIOUS", 32);
+export const JWT_ACCESS_SECRETS_VERIFY = JWT_ACCESS_SECRET_PREVIOUS
+  ? [JWT_ACCESS_SECRET, JWT_ACCESS_SECRET_PREVIOUS]
+  : [JWT_ACCESS_SECRET];
 
 export const DEFAULT_FARE_GNF = configuredInteger("DEFAULT_FARE_GNF", 2000);
 export const OFFLINE_SESSION_MAX_DAYS = configuredInteger("OFFLINE_SESSION_MAX_DAYS", 14);

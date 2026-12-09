@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { authenticateMotDePasseEnAttenteAutorise } from "../middleware/authenticate.js";
 import { HttpError } from "../utils/http-error.js";
-import { motDePasseTropFaible, parseBody } from "../utils/validation.js";
+import { idSchema, motDePasseTropFaible, parseBody } from "../utils/validation.js";
 import { createTokenPair, hashRefreshToken } from "../services/auth-tokens.js";
 import { clearRefreshCookie, readRefreshCookie, writeRefreshCookie } from "../utils/cookies.js";
 import { REFRESH_TOKEN_TTL_DAYS } from "../config/business.js";
@@ -122,7 +122,11 @@ router.post("/login", async (request, response) => {
         data: { tentativesEchouees: 0, verrouJusqua: null },
       });
     }
-    const pair = await createTokenPair(transaction, user, { remember });
+    const pair = await createTokenPair(transaction, user, {
+      remember,
+      agentUtilisateur: request.headers["user-agent"],
+      adresseIp: request.ip,
+    });
     // Seule la connexion d'un receveur alimente l'activité récente du tableau de bord transporteur
     // (voir routes/dashboard.js) : celle d'un transporteur/gestionnaire/contrôleur n'intéresse personne d'autre.
     if (user.transporteurId && user.role === "RECEVEUR") {
@@ -184,7 +188,11 @@ router.post("/refresh", verifyOrigin, async (request, response) => {
     }
     // La préférence « Rester connecté » d'origine est reportée sur le jeton renouvelé, sinon un simple
     // renouvellement automatique transformerait silencieusement un cookie de session en cookie de 30 jours.
-    const tokens = await createTokenPair(transaction, stored.utilisateur, { remember: stored.remember });
+    const tokens = await createTokenPair(transaction, stored.utilisateur, {
+      remember: stored.remember,
+      agentUtilisateur: request.headers["user-agent"],
+      adresseIp: request.ip,
+    });
     return { utilisateur: publicUser(stored.utilisateur), tokens };
   });
   writeRefreshCookie(response, result.tokens.refreshToken, REFRESH_TTL_MS, result.tokens.remember);
@@ -211,6 +219,47 @@ router.post("/logout", verifyOrigin, authenticateMotDePasseEnAttenteAutorise, as
 // Le client récupère le rôle et le tenant depuis la base plutôt que depuis des champs libres.
 router.get("/me", authenticateMotDePasseEnAttenteAutorise, (request, response) => {
   response.json({ utilisateur: request.user });
+});
+
+// Connexions actives de l'utilisateur courant (une ligne JetonRefresh non révoquée = un appareil/
+// navigateur actuellement connecté) : agentUtilisateur/adresseIp sont purement informatifs, jamais
+// utilisés pour une décision d'accès.
+router.get("/sessions", authenticateMotDePasseEnAttenteAutorise, async (request, response) => {
+  const refreshToken = readRefreshCookie(request);
+  const empreinteActuelle = refreshToken ? hashRefreshToken(refreshToken) : null;
+  const sessions = await prisma.jetonRefresh.findMany({
+    where: { utilisateurId: request.user.id, revoqueAt: null, expireAt: { gt: new Date() } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, empreinte: true, agentUtilisateur: true, adresseIp: true, createdAt: true, expireAt: true, remember: true },
+  });
+  response.json({
+    sessions: sessions.map(({ empreinte, ...session }) => ({
+      ...session,
+      estSessionActuelle: empreinte === empreinteActuelle,
+    })),
+  });
+});
+
+// Révoque une session précise (« déconnecter cet appareil ») : l'appartenance à l'utilisateur courant
+// est vérifiée avant toute révocation, pour qu'un utilisateur ne puisse jamais couper la session d'un
+// autre. Supprime la ligne plutôt que de poser revoqueAt : /auth/refresh traite un jeton dont la ligne
+// est révoquée mais toujours présente comme un rejeu (vol potentiel) et révoque alors TOUTES les
+// sessions de l'utilisateur par précaution — l'appareil visé, qui ignore qu'il vient d'être déconnecté,
+// tentera un renouvellement normal tôt ou tard, et ce comportement de défense contre le vol
+// entraînerait alors la déconnexion de tous les autres appareils, l'inverse de l'effet recherché ici.
+router.delete("/sessions/:id", verifyOrigin, authenticateMotDePasseEnAttenteAutorise, async (request, response) => {
+  const id = parseBody(idSchema, request.params.id);
+  const session = await prisma.jetonRefresh.findFirst({
+    where: { id, utilisateurId: request.user.id },
+    select: { empreinte: true },
+  });
+  if (!session) throw new HttpError(404, "Session introuvable.", "SESSION_INTROUVABLE");
+  await prisma.jetonRefresh.delete({ where: { id } });
+  const refreshToken = readRefreshCookie(request);
+  if (refreshToken && hashRefreshToken(refreshToken) === session.empreinte) {
+    clearRefreshCookie(response);
+  }
+  response.status(204).end();
 });
 
 const changePasswordSchema = z.object({

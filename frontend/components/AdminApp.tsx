@@ -8,6 +8,7 @@ import { getRapportDetail, getSaleDetail, loadAdminPage, logout as logoutApi, ru
 import AdminFeaturePages from "../features/admin/AdminFeaturePages";
 import Navbar from "./Navbar";
 import { AdminProvider } from "../features/admin/admin-context";
+import { SessionsDialog } from "../features/admin/SessionsDialog";
 import Dashboard from "../features/admin/dashboard/Dashboard";
 import DashboardTransporteur from "../features/admin/dashboard/DashboardTransporteur";
 import EquipeEcran from "../features/admin/equipe/EquipeEcran";
@@ -137,6 +138,7 @@ export default function AdminApp() {
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [promptRequest, setPromptRequest] = useState<PromptRequest | null>(null);
   const [infoRequest, setInfoRequest] = useState<InfoRequest | null>(null);
+  const [showSessions, setShowSessions] = useState(false);
 
   const requestConfirm = useCallback((message: string, onConfirm: () => void) => {
     setConfirmRequest({ message, onConfirm });
@@ -695,6 +697,7 @@ export default function AdminApp() {
         </nav>
         <div className="sidebar-bottom">
           <div className="online-indicator"><i /> Espace sécurisé</div>
+          <button className="logout-link" onClick={() => setShowSessions(true)} aria-label="Sessions actives"><DeviceIcon size={14} /></button>
           <button className="logout-link" onClick={logout} aria-label="Se déconnecter"><LogoutIcon size={14} /></button>
           <div className="profile-chip">
             <div className="avatar">{user?.nom?.slice(0, 1).toUpperCase()}</div>
@@ -774,6 +777,7 @@ export default function AdminApp() {
           <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />
           <PromptDialog request={promptRequest} onClose={() => setPromptRequest(null)} />
           <InfoDialog request={infoRequest} onClose={() => setInfoRequest(null)} />
+          {showSessions && <SessionsDialog onClose={() => setShowSessions(false)} />}
          </TopbarSlotContext.Provider>
         </div>
         <footer className="page-footer"><span>Magbana · Billetterie de bus</span><span>Interface d’administration · Accès protégé</span></footer>

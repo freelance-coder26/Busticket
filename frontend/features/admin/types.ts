@@ -122,6 +122,15 @@ export type AuditEvent = {
   avant: unknown;
   apres: unknown;
 };
+export type SessionActive = {
+  id: string;
+  agentUtilisateur: string | null;
+  adresseIp: string | null;
+  createdAt: string;
+  expireAt: string;
+  remember: boolean;
+  estSessionActuelle: boolean;
+};
 export type Carrier = { id: string; nom: string; actif: boolean };
 // Vue consolidée multi-tenant (GET /transporteurs/stats, réservée ADMIN_PLATEFORME) : seule route de
 // l'API qui agrège à travers tous les transporteurs. « silencieux » = actif sans aucune vente sur la
