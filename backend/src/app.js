@@ -28,6 +28,17 @@ import { openApiDocsPageHandler, openApiHandler } from "./openapi.js";
 
 const app = express();
 
+// Un seul saut de proxy de confiance (le proxy inverse HTTPS exigé devant l'API, voir
+// docs/deploiement-et-sauvegardes.md) : sans ce réglage, Express ignore X-Forwarded-For et req.ip
+// reste systématiquement l'adresse du proxy pour toutes les requêtes, ce qui vide de son sens la
+// limitation de débit par IP (app.js, rate-limit ci-dessous) et l'IP journalisée par échec de
+// connexion/session (routes/auth.js) — tout le trafic apparaîtrait alors comme une seule IP partagée.
+// La valeur 1 (et non true) refuse en revanche de faire confiance à toute la chaîne
+// X-Forwarded-For : un client direct ne peut donc pas usurper son IP en forgeant cet en-tête si
+// l'API était un jour exposée sans proxy devant. Ajuster ce nombre si une infra future ajoute
+// d'autres sauts de proxy (CDN, répartiteur de charge) devant celui-ci.
+app.set("trust proxy", 1);
+
 app.disable("x-powered-by");
 app.use(requestId);
 app.use(accessLog);
