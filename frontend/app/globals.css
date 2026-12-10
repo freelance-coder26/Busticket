@@ -379,7 +379,6 @@ td strong { color: var(--ink); font-weight: 700; }
 .login-receiver-icon { flex: 0 0 auto; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--action-blue); background: #dbe6ff; }
 .login-receiver-note strong { display: block; color: var(--ink); font-size: 12px; }
 .login-receiver-note p { margin: 2px 0 0; font-size: 11px; line-height: 1.5; }
-.login-main-footer { padding: 0 24px 24px; color: var(--quiet); text-align: center; font-size: 11px; }
 .loading-screen { display: grid; min-height: 100vh; place-items: center; color: #5c6878; }
 
 @media (max-width: 880px) {

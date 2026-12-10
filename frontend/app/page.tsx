@@ -213,8 +213,6 @@ export default function LoginPage() {
             )}
           </div>
         </div>
-
-        <p className="login-main-footer">Aide · Confidentialité</p>
       </main>
     </div>
   );
