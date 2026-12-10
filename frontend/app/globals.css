@@ -561,7 +561,7 @@ td strong { color: var(--ink); font-weight: 700; }
 .admin-shell .page-heading-topbar { margin: 0; gap: 14px; }
 .admin-shell .page-heading-topbar-titles { min-width: 0; }
 .admin-shell .topbar-breadcrumb { margin: 0 0 2px; color: #a9b4d6; font-size: 12px; font-weight: 500; }
-.admin-shell .page-heading-topbar h1 { margin: 0; font-size: clamp(20px, 2.2vw, 26px); font-weight: 800; letter-spacing: -0.01em; color: #fff; }
+.admin-shell .page-heading-topbar h1 { margin: 0; font-size: clamp(18px, 2vw, 23px); font-weight: 800; letter-spacing: -0.01em; color: #fff; }
 
 /* Barre d'onglets mobile (< 1024 px, section 4) : 5 entrées fixes au plus (4 pages + "Plus"), masquée
    sur desktop. Remplace l'usage principal du tiroir latéral sur mobile, qui reste accessible via le
@@ -588,7 +588,10 @@ td strong { color: var(--ink); font-weight: 700; }
   .admin-shell .page-content { padding-bottom: 76px; }
   .admin-shell .topbar { padding: 16px 16px 0; min-height: 0; }
   .admin-shell .page-heading-topbar { flex-wrap: wrap; row-gap: 10px; }
-  .admin-shell .page-heading-topbar h1 { font-size: 19px; }
+  .admin-shell .page-heading-topbar h1 { font-size: 16px; }
+  .admin-shell .topbar-breadcrumb { font-size: 11px; }
+  .admin-shell .db-date { font-size: 11px; }
+  .admin-shell .db-greeting h2 { font-size: 17px; }
 }
 
 /* ============================= Page Équipe (chauffeurs / receveurs / …) ============================= */
@@ -656,7 +659,7 @@ td strong { color: var(--ink); font-weight: 700; }
 .admin-shell .db-shell { display: grid; gap: 18px; }
 .admin-shell .db-greeting { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
 .admin-shell .db-date { margin: 0 0 4px; color: #a9b4d6; font-size: 12px; text-transform: capitalize; }
-.admin-shell .db-greeting h2 { margin: 0; color: #fff; font-size: clamp(22px, 2.6vw, 28px); font-weight: 800; }
+.admin-shell .db-greeting h2 { margin: 0; color: #fff; font-size: clamp(19px, 2.3vw, 25px); font-weight: 800; }
 .admin-shell .sync-pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 20px; font-size: 11px; font-weight: 700; }
 .admin-shell .sync-pill i { width: 7px; height: 7px; border-radius: 50%; }
 .admin-shell .sync-pill.sync-recent { color: var(--mint-dark); background: #E7F6EC; }
